@@ -4,143 +4,228 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ارتباط | پیام‌رسان</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<title>ارتباط</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#101820;color:white;font-family:Tahoma,Arial}
-header{background:#172b35;padding:20px;text-align:center;border-bottom:2px solid #c9a34a}
-h1{color:#e5bd63;margin:5px}
-main{max-width:500px;margin:25px auto;padding:15px}
-.card{background:#1b303a;padding:20px;border-radius:14px;margin-bottom:15px}
-input,button{width:100%;padding:13px;margin:7px 0;border-radius:8px;border:0;font-size:15px}
-input{background:#eef1f3;color:#111}
-button{background:#c9a34a;color:#111;font-weight:bold}
-.secondary{background:#31505c;color:white}
-#messages{height:260px;overflow:auto;background:#10232c;padding:12px;border-radius:9px}
-.msg{background:#31505c;padding:10px;border-radius:9px;margin:8px 0;overflow-wrap:anywhere}
-small{color:#d8bd7b}
+body{font-family:Tahoma,Arial;background:#101820;color:#fff;margin:0;padding:20px}
+main{max-width:520px;margin:20px auto;background:#1c2935;padding:20px;border-radius:16px}
+h1{text-align:center;color:#e5bd63}
+input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border-radius:9px;border:1px solid #536474;font-size:15px}
+input{background:#101820;color:white}
+button{background:#d6ad50;color:#17212b;border:0;font-weight:bold}
+.secondary{background:#405263;color:white}
+#status{color:#f3d58b;line-height:1.8}
+#messages{background:#101820;padding:10px;border-radius:10px;min-height:80px;max-height:300px;overflow:auto}
+.msg{padding:9px;margin:7px 0;background:#293b4b;border-radius:8px;overflow-wrap:anywhere}
+small{color:#b9c5cf}
+.hidden{display:none}
 </style>
 </head>
 <body>
-<header>
-<h1>ارتباط</h1>
-<p>پیام‌رسان ساده و امن</p>
-</header>
 <main>
-<section class="card" id="auth">
-<h3>ورود یا ثبت‌نام</h3>
+<h1>ارتباط</h1>
+<p id="status">برای شروع، ثبت‌نام کنید یا وارد شوید.</p>
+
+<section id="auth">
 <input id="email" type="email" placeholder="ایمیل">
 <input id="password" type="password" placeholder="رمز عبور">
-<button onclick="signup()">ثبت‌نام</button>
-<button class="secondary" onclick="login()">ورود</button>
-<p id="authInfo"></p>
+<button id="signup">ثبت‌نام</button>
+<button id="login" class="secondary">ورود</button>
 </section>
 
-<section class="card" id="chat" hidden>
-<h3>حساب شما</h3>
+<section id="chat" class="hidden">
 <p>شناسه کاربری شما:</p>
-<input id="myId" readonly>
-<button class="secondary" onclick="copyId()">کپی شناسه من</button>
-<button class="secondary" onclick="logout()">خروج</button>
+<input id="myid" readonly>
+<button id="copyid" class="secondary">کپی شناسه من</button>
 <hr>
-<h3>ارسال پیام</h3>
-<input id="receiver" placeholder="شناسه کاربری گیرنده">
-<input id="message" placeholder="متن پیام">
-<button onclick="sendMessage()">ارسال پیام</button>
-<p id="sendInfo"></p>
-<hr>
-<h3>پیام‌ها</h3>
-<div id="messages">در حال دریافت پیام‌ها...</div>
+<input id="receiver" placeholder="شناسه کاربری گیرنده (UUID)">
+<input id="message" placeholder="پیام خود را بنویسید">
+<button id="send">ارسال پیام</button>
+<h3>پیام‌های من</h3>
+<div id="messages"></div>
+<button id="refresh" class="secondary">تازه‌سازی پیام‌ها</button>
+<button id="logout" class="secondary">خروج از حساب</button>
 </section>
 </main>
 
-<script>
-const URL = "https://jrckdselbbedvseeamch.supabase.co";
-const KEY = "sb_publishable_eAQbPSsHW-hvaPiYEqcRZg_9r957cxk";
+<script type="module">
+import { createClient } from
+'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
-const db = window.supabase.createClient(URL, KEY);
+const SUPABASE_URL = 'https://jrckdselbbedvseeamch.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_eAQbPSsHW-hvaPiYEqcRZg_9r957cxk';
+
+const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const $ = id => document.getElementById(id);
 let currentUser = null;
+let channel = null;
 
-async function signup(){
- const email=document.getElementById("email").value.trim();
- const password=document.getElementById("password").value;
- const info=document.getElementById("authInfo");
- if(!email || password.length<6){info.textContent="ایمیل و رمز حداقل ۶ حرفی وارد کن.";return;}
- const {data,error}=await db.auth.signUp({email,password});
- info.textContent=error ? error.message :
- "ثبت‌نام انجام شد. ایمیل خود را بررسی و تأیید کن.";
+function status(message) {
+  $('status').textContent = message;
 }
 
-async function login(){
- const email=document.getElementById("email").value.trim();
- const password=document.getElementById("password").value;
- const info=document.getElementById("authInfo");
- const {data,error}=await db.auth.signInWithPassword({email,password});
- if(error){info.textContent=error.message;return;}
- currentUser=data.user;
- showChat();
+function showChat(user) {
+  currentUser = user;
+  $('auth').classList.add('hidden');
+  $('chat').classList.remove('hidden');
+  $('myid').value = user.id;
+  status('با موفقیت وارد شدید.');
+  loadMessages();
+  listenMessages();
 }
 
-async function showChat(){
- document.getElementById("auth").hidden=true;
- document.getElementById("chat").hidden=false;
- document.getElementById("myId").value=currentUser.id;
- await loadMessages();
- db.channel("messages-live")
- .on("postgres_changes",{
-  event:"INSERT",schema:"public",table:"Messages"
- },()=>loadMessages())
- .subscribe();
+function showLogin() {
+  currentUser = null;
+  $('chat').classList.add('hidden');
+  $('auth').classList.remove('hidden');
+  if (channel) {
+    db.removeChannel(channel);
+    channel = null;
+  }
 }
 
-async function loadMessages(){
- const box=document.getElementById("messages");
- const {data,error}=await db.from("Messages")
- .select("*")
- .order("created_at",{ascending:true});
- if(error){box.textContent="خطا در دریافت پیام‌ها: "+error.message;return;}
- box.innerHTML="";
- (data||[]).forEach(m=>{
-  const div=document.createElement("div");
-  div.className="msg";
-  div.textContent=(m.sender_id===currentUser.id?"ارسالی: ":"دریافتی: ")+m.content;
-  box.appendChild(div);
- });
- box.scrollTop=box.scrollHeight;
+$('signup').addEventListener('click', async () => {
+  const email = $('email').value.trim();
+  const password = $('password').value;
+
+  if (!email || password.length < 6) {
+    status('ایمیل را وارد کنید؛ رمز عبور باید حداقل ۶ حرف باشد.');
+    return;
+  }
+
+  status('در حال ثبت‌نام...');
+  const { data, error } = await db.auth.signUp({ email, password });
+
+  if (error) {
+    status('خطا در ثبت‌نام: ' + error.message);
+  } else if (data.session) {
+    showChat(data.user);
+  } else {
+    status('ثبت‌نام انجام شد. ایمیل خود را باز کنید و لینک تأیید را بزنید؛ سپس وارد شوید.');
+  }
+});
+
+$('login').addEventListener('click', async () => {
+  const email = $('email').value.trim();
+  const password = $('password').value;
+
+  status('در حال ورود...');
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
+
+  if (error) {
+    status('خطا در ورود: ' + error.message);
+  } else {
+    showChat(data.user);
+  }
+});
+
+async function loadMessages() {
+  if (!currentUser) return;
+
+  const { data, error } = await db
+    .from('Messages')
+    .select('*')
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    status('خطا در دریافت پیام‌ها: ' + error.message);
+    return;
+  }
+
+  $('messages').replaceChildren();
+
+  data.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'msg';
+
+    const label = document.createElement('small');
+    label.textContent = item.sender_id === currentUser.id
+      ? 'پیام ارسالی'
+      : 'پیام دریافتی';
+
+    const content = document.createElement('div');
+    content.textContent = item.content;
+
+    div.append(label, content);
+    $('messages').appendChild(div);
+  });
+
+  $('messages').scrollTop = $('messages').scrollHeight;
 }
 
-async function sendMessage(){
- const receiver=document.getElementById("receiver").value.trim();
- const content=document.getElementById("message").value.trim();
- const info=document.getElementById("sendInfo");
- if(!receiver||!content){info.textContent="شناسه گیرنده و متن پیام را وارد کن.";return;}
- const {error}=await db.from("Messages").insert({
-  sender_id:currentUser.id,
-  receiver_id:receiver,
-  content:content
- });
- if(error){info.textContent="خطا: "+error.message;return;}
- document.getElementById("message").value="";
- info.textContent="پیام ارسال شد.";
- await loadMessages();
+function listenMessages() {
+  if (channel) db.removeChannel(channel);
+
+  channel = db
+    .channel('messages-live')
+    .on('postgres_changes',
+      { event: '*', schema: 'public', table: 'Messages' },
+      () => loadMessages()
+    )
+    .subscribe();
 }
 
-function copyId(){
- navigator.clipboard.writeText(currentUser.id);
- alert("شناسه کپی شد.");
+$('send').addEventListener('click', async () => {
+  const receiver = $('receiver').value.trim();
+  const content = $('message').value.trim();
+
+  if (!receiver || !content) {
+    status('شناسه گیرنده و متن پیام را وارد کنید.');
+    return;
+  }
+
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuidPattern.test(receiver)) {
+    status('شناسه گیرنده صحیح نیست. باید UUID باشد.');
+    return;
+  }
+
+  status('در حال ارسال پیام...');
+  const { error } = await db.from('Messages').insert({
+    sender_id: currentUser.id,
+    receiver_id: receiver,
+    content: content
+  });
+
+  if (error) {
+    status('ارسال ناموفق بود: ' + error.message);
+  } else {
+    $('message').value = '';
+    status('پیام با موفقیت ارسال شد.');
+    loadMessages();
+  }
+});
+
+$('copyid').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('myid').value);
+    status('شناسه شما کپی شد.');
+  } catch {
+    $('myid').select();
+    status('شناسه را انتخاب کنید و کپی بزنید.');
+  }
+});
+
+$('refresh').addEventListener('click', loadMessages);
+
+$('logout').addEventListener('click', async () => {
+  const { error } = await db.auth.signOut();
+  if (error) {
+    status('خطا در خروج: ' + error.message);
+  } else {
+    showLogin();
+    status('از حساب خارج شدید.');
+  }
+});
+
+const { data: sessionData } = await db.auth.getSession();
+if (sessionData.session) {
+  showChat(sessionData.session.user);
 }
 
-async function logout(){
- await db.auth.signOut();
- location.reload();
-}
-
-db.auth.getSession().then(({data})=>{
- if(data.session){
- currentUser=data.session.user;
- showChat();
- }
+db.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT') showLogin();
 });
 </script>
 </body>
