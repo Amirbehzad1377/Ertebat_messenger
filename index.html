@@ -4,46 +4,97 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ارتباط</title>
+<title>ارتباط | پیام‌رسان</title>
 <style>
-body{font-family:Tahoma,Arial;background:#101820;color:#fff;margin:0;padding:20px}
-main{max-width:520px;margin:20px auto;background:#1c2935;padding:20px;border-radius:16px}
-h1{text-align:center;color:#e5bd63}
-input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border-radius:9px;border:1px solid #536474;font-size:15px}
-input{background:#101820;color:white}
-button{background:#d6ad50;color:#17212b;border:0;font-weight:bold}
+*{box-sizing:border-box}
+body{margin:0;background:#101820;color:#fff;font-family:Tahoma,Arial}
+header{background:#1c2935;padding:17px;text-align:center;border-bottom:1px solid #405263}
+header h1{margin:0;color:#e5bd63;font-size:25px}
+header p{margin:6px 0 0;color:#b9c5cf;font-size:12px}
+main{max-width:650px;margin:auto;padding:14px}
+.panel{background:#1c2935;border-radius:15px;padding:15px;margin-bottom:13px}
+h2,h3{color:#e5bd63}
+input,button{width:100%;padding:13px;margin:6px 0;border-radius:9px;font-size:14px}
+input{background:#101820;color:white;border:1px solid #536474}
+button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer}
 .secondary{background:#405263;color:white}
-#status{color:#f3d58b;line-height:1.8}
-#messages{background:#101820;padding:10px;border-radius:10px;min-height:80px;max-height:300px;overflow:auto}
-.msg{padding:9px;margin:7px 0;background:#293b4b;border-radius:8px;overflow-wrap:anywhere}
-small{color:#b9c5cf}
-.hidden{display:none}
+.hidden{display:none!important}
+#status{color:#f3d58b;line-height:1.8;font-size:13px}
+.profile{display:flex;align-items:center;gap:12px}
+.avatar{width:55px;height:55px;border-radius:50%;object-fit:cover;background:#405263}
+.useritem{display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid #405263;cursor:pointer}
+.useritem:last-child{border:0}
+.useritem img{width:45px;height:45px;border-radius:50%;object-fit:cover;background:#405263}
+.useritem strong{display:block;color:white}
+.useritem small{color:#b9c5cf}
+#messages{height:310px;overflow:auto;background:#101820;border-radius:12px;padding:10px}
+.msg{max-width:85%;padding:10px;margin:8px 0;border-radius:12px;overflow-wrap:anywhere;background:#405263}
+.msg.mine{margin-right:auto;background:#9c7935;color:white}
+.msg small{display:block;font-size:10px;color:#ddd;margin-top:7px}
+.topline{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.topline button{width:auto;padding:9px 13px}
+#chatTitle{margin:0}
+#photo{display:none}
+.empty{text-align:center;color:#b9c5cf;padding:20px}
 </style>
 </head>
 <body>
-<main>
-<h1>ارتباط</h1>
-<p id="status">برای شروع، ثبت‌نام کنید یا وارد شوید.</p>
 
-<section id="auth">
+<header>
+<h1>ارتباط</h1>
+<p>پیام‌رسان آنلاین شما</p>
+</header>
+
+<main>
+<p id="status">برای شروع وارد حساب شوید یا ثبت‌نام کنید.</p>
+
+<section id="auth" class="panel">
+<h2>ورود به ارتباط</h2>
 <input id="email" type="email" placeholder="ایمیل">
 <input id="password" type="password" placeholder="رمز عبور">
 <button id="signup">ثبت‌نام</button>
-<button id="login" class="secondary">ورود</button>
+<button id="login" class="secondary">ورود به حساب</button>
 </section>
 
-<section id="chat" class="hidden">
-<p>شناسه کاربری شما:</p>
-<input id="myid" readonly>
-<button id="copyid" class="secondary">کپی شناسه من</button>
-<hr>
-<input id="receiver" placeholder="شناسه کاربری گیرنده (UUID)">
-<input id="message" placeholder="پیام خود را بنویسید">
-<button id="send">ارسال پیام</button>
-<h3>پیام‌های من</h3>
+<section id="app" class="hidden">
+
+<div class="panel">
+<div class="topline">
+<div class="profile">
+<img id="myAvatar" class="avatar" alt="عکس پروفایل">
+<div>
+<strong id="myName">کاربر ارتباط</strong>
+<small>پروفایل من</small>
+</div>
+</div>
+<button id="logout" class="secondary">خروج</button>
+</div>
+
+<input id="nameInput" placeholder="نام نمایشی شما">
+<input id="photo" type="file" accept="image/*">
+<button id="choosePhoto" class="secondary">انتخاب عکس پروفایل</button>
+<button id="saveProfile">ذخیره پروفایل</button>
+</div>
+
+<div class="panel">
+<h3>مخاطبان ارتباط</h3>
+<input id="search" placeholder="جست‌وجوی کاربران...">
+<div id="users"><p class="empty">در حال دریافت کاربران...</p></div>
+</div>
+
+<div class="panel">
+<div class="topline">
+<h3 id="chatTitle">گفت‌وگو</h3>
+<button id="back" class="secondary hidden">بازگشت</button>
+</div>
+<div id="conversation" class="empty">برای شروع گفت‌وگو، یک مخاطب انتخاب کنید.</div>
+<div id="chatArea" class="hidden">
 <div id="messages"></div>
-<button id="refresh" class="secondary">تازه‌سازی پیام‌ها</button>
-<button id="logout" class="secondary">خروج از حساب</button>
+<input id="message" placeholder="پیام خود را بنویسید...">
+<button id="send">ارسال پیام</button>
+</div>
+</div>
+
 </section>
 </main>
 
@@ -55,177 +106,327 @@ const SUPABASE_URL = 'https://jrckdselbbedvseeamch.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_eAQbPSsHW-hvaPiYEqcRZg_9r957cxk';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
-
 const $ = id => document.getElementById(id);
+
 let currentUser = null;
+let myProfile = null;
+let activePeer = null;
+let profiles = [];
 let channel = null;
 
-function status(message) {
+const defaultAvatar =
+'https://ui-avatars.com/api/?name=Ertebat&background=405263&color=ffffff';
+
+function status(message){
   $('status').textContent = message;
 }
 
-function showChat(user) {
+function showApp(user){
   currentUser = user;
   $('auth').classList.add('hidden');
-  $('chat').classList.remove('hidden');
-  $('myid').value = user.id;
-  status('با موفقیت وارد شدید.');
-  loadMessages();
+  $('app').classList.remove('hidden');
+  loadProfile();
+  loadUsers();
   listenMessages();
 }
 
-function showLogin() {
+function showLogin(){
   currentUser = null;
-  $('chat').classList.add('hidden');
+  activePeer = null;
+  $('app').classList.add('hidden');
   $('auth').classList.remove('hidden');
-  if (channel) {
+  if(channel){
     db.removeChannel(channel);
     channel = null;
   }
 }
 
-$('signup').addEventListener('click', async () => {
-  const email = $('email').value.trim();
-  const password = $('password').value;
+async function loadProfile(){
+  const {data,error} = await db
+    .from('profiles')
+    .select('*')
+    .eq('id',currentUser.id)
+    .maybeSingle();
 
-  if (!email || password.length < 6) {
-    status('ایمیل را وارد کنید؛ رمز عبور باید حداقل ۶ حرف باشد.');
+  if(error){
+    status('خطا در دریافت پروفایل: '+error.message);
     return;
   }
 
-  status('در حال ثبت‌نام...');
-  const { data, error } = await db.auth.signUp({ email, password });
+  myProfile = data;
+  const name = data?.display_name || 'کاربر ارتباط';
+  const avatar = data?.avatar_url || defaultAvatar;
 
-  if (error) {
-    status('خطا در ثبت‌نام: ' + error.message);
-  } else if (data.session) {
-    showChat(data.user);
-  } else {
-    status('ثبت‌نام انجام شد. ایمیل خود را باز کنید و لینک تأیید را بزنید؛ سپس وارد شوید.');
+  $('myName').textContent = name;
+  $('nameInput').value = name;
+  $('myAvatar').src = avatar;
+}
+
+async function saveProfile(){
+  const name = $('nameInput').value.trim();
+
+  if(!name){
+    status('لطفاً نام خود را وارد کنید.');
+    return;
   }
-});
 
-$('login').addEventListener('click', async () => {
-  const email = $('email').value.trim();
-  const password = $('password').value;
+  let avatarUrl = myProfile?.avatar_url || null;
+  const file = $('photo').files[0];
 
-  status('در حال ورود...');
-  const { data, error } = await db.auth.signInWithPassword({ email, password });
+  if(file){
+    if(file.size > 3 * 1024 * 1024){
+      status('حجم عکس باید کمتر از ۳ مگابایت باشد.');
+      return;
+    }
 
-  if (error) {
-    status('خطا در ورود: ' + error.message);
-  } else {
-    showChat(data.user);
+    const ext = file.name.split('.').pop().toLowerCase();
+    const path = currentUser.id + '/avatar.' + ext;
+
+    status('در حال بارگذاری عکس...');
+
+    const {error:uploadError} = await db.storage
+      .from('avatars')
+      .upload(path,file,{upsert:true});
+
+    if(uploadError){
+      status('خطا در بارگذاری عکس: '+uploadError.message);
+      return;
+    }
+
+    const {data:urlData} = db.storage
+      .from('avatars')
+      .getPublicUrl(path);
+
+    avatarUrl = urlData.publicUrl + '?t=' + Date.now();
   }
-});
 
-async function loadMessages() {
-  if (!currentUser) return;
+  const {error} = await db
+    .from('profiles')
+    .update({
+      display_name:name,
+      avatar_url:avatarUrl
+    })
+    .eq('id',currentUser.id);
 
-  const { data, error } = await db
+  if(error){
+    status('خطا در ذخیره پروفایل: '+error.message);
+    return;
+  }
+
+  status('پروفایل با موفقیت ذخیره شد.');
+  $('photo').value = '';
+  await loadProfile();
+  await loadUsers();
+}
+
+async function loadUsers(){
+  const {data,error} = await db
+    .from('profiles')
+    .select('id,display_name,avatar_url')
+    .neq('id',currentUser.id)
+    .order('display_name');
+
+  if(error){
+    status('خطا در دریافت کاربران: '+error.message);
+    return;
+  }
+
+  profiles = data || [];
+  renderUsers();
+}
+
+function renderUsers(){
+  const search = $('search').value.trim().toLowerCase();
+  const list = profiles.filter(p =>
+    (p.display_name || '').toLowerCase().includes(search)
+  );
+
+  $('users').replaceChildren();
+
+  if(!list.length){
+    $('users').innerHTML =
+      '<p class="empty">هنوز کاربر دیگری پیدا نشد.</p>';
+    return;
+  }
+
+  list.forEach(p=>{
+    const item = document.createElement('div');
+    item.className = 'useritem';
+
+    const img = document.createElement('img');
+    img.src = p.avatar_url || defaultAvatar;
+
+    const info = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = p.display_name || 'کاربر ارتباط';
+
+    const detail = document.createElement('small');
+    detail.textContent = 'برای گفت‌وگو لمس کنید';
+
+    info.append(name,detail);
+    item.append(img,info);
+
+    item.addEventListener('click',()=>openChat(p));
+    $('users').append(item);
+  });
+}
+
+function openChat(peer){
+  activePeer = peer;
+  $('chatTitle').textContent =
+    peer.display_name || 'کاربر ارتباط';
+
+  $('conversation').classList.add('hidden');
+  $('chatArea').classList.remove('hidden');
+  $('back').classList.remove('hidden');
+  loadMessages();
+}
+
+async function loadMessages(){
+  if(!currentUser || !activePeer) return;
+
+  const myId = currentUser.id;
+  const peerId = activePeer.id;
+
+  const filter =
+    `and(sender_id.eq.${myId},receiver_id.eq.${peerId}),`+
+    `and(sender_id.eq.${peerId},receiver_id.eq.${myId})`;
+
+  const {data,error} = await db
     .from('Messages')
     .select('*')
-    .order('created_at', { ascending: true });
+    .or(filter)
+    .order('created_at',{ascending:true});
 
-  if (error) {
-    status('خطا در دریافت پیام‌ها: ' + error.message);
+  if(error){
+    status('خطا در دریافت پیام‌ها: '+error.message);
     return;
   }
 
   $('messages').replaceChildren();
 
-  data.forEach(item => {
+  (data || []).forEach(item=>{
     const div = document.createElement('div');
-    div.className = 'msg';
-
-    const label = document.createElement('small');
-    label.textContent = item.sender_id === currentUser.id
-      ? 'پیام ارسالی'
-      : 'پیام دریافتی';
+    div.className = 'msg' +
+      (item.sender_id === myId ? ' mine' : '');
 
     const content = document.createElement('div');
     content.textContent = item.content;
 
-    div.append(label, content);
-    $('messages').appendChild(div);
+    const time = document.createElement('small');
+    time.textContent = new Date(item.created_at)
+      .toLocaleString('fa-IR');
+
+    div.append(content,time);
+    $('messages').append(div);
   });
 
   $('messages').scrollTop = $('messages').scrollHeight;
 }
 
-function listenMessages() {
-  if (channel) db.removeChannel(channel);
+function listenMessages(){
+  if(channel) db.removeChannel(channel);
 
   channel = db
     .channel('messages-live')
     .on('postgres_changes',
-      { event: '*', schema: 'public', table: 'Messages' },
-      () => loadMessages()
+      {event:'*',schema:'public',table:'Messages'},
+      ()=>loadMessages()
     )
     .subscribe();
 }
 
-$('send').addEventListener('click', async () => {
-  const receiver = $('receiver').value.trim();
+async function sendMessage(){
+  if(!activePeer){
+    status('ابتدا یک مخاطب انتخاب کنید.');
+    return;
+  }
+
   const content = $('message').value.trim();
+  if(!content) return;
 
-  if (!receiver || !content) {
-    status('شناسه گیرنده و متن پیام را وارد کنید.');
-    return;
-  }
-
-  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-  if (!uuidPattern.test(receiver)) {
-    status('شناسه گیرنده صحیح نیست. باید UUID باشد.');
-    return;
-  }
-
-  status('در حال ارسال پیام...');
-  const { error } = await db.from('Messages').insert({
-    sender_id: currentUser.id,
-    receiver_id: receiver,
-    content: content
+  const {error} = await db.from('Messages').insert({
+    sender_id:currentUser.id,
+    receiver_id:activePeer.id,
+    content:content
   });
 
-  if (error) {
-    status('ارسال ناموفق بود: ' + error.message);
-  } else {
-    $('message').value = '';
-    status('پیام با موفقیت ارسال شد.');
-    loadMessages();
+  if(error){
+    status('ارسال ناموفق بود: '+error.message);
+    return;
   }
-});
 
-$('copyid').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText($('myid').value);
-    status('شناسه شما کپی شد.');
-  } catch {
-    $('myid').select();
-    status('شناسه را انتخاب کنید و کپی بزنید.');
-  }
-});
-
-$('refresh').addEventListener('click', loadMessages);
-
-$('logout').addEventListener('click', async () => {
-  const { error } = await db.auth.signOut();
-  if (error) {
-    status('خطا در خروج: ' + error.message);
-  } else {
-    showLogin();
-    status('از حساب خارج شدید.');
-  }
-});
-
-const { data: sessionData } = await db.auth.getSession();
-if (sessionData.session) {
-  showChat(sessionData.session.user);
+  $('message').value = '';
+  status('پیام ارسال شد.');
+  loadMessages();
 }
 
-db.auth.onAuthStateChange((event, session) => {
-  if (event === 'SIGNED_OUT') showLogin();
+$('signup').onclick = async()=>{
+  const email = $('email').value.trim();
+  const password = $('password').value;
+
+  if(!email || password.length < 6){
+    status('ایمیل و رمز حداقل ۶ حرفی وارد کنید.');
+    return;
+  }
+
+  status('در حال ثبت‌نام...');
+  const {data,error} = await db.auth.signUp({email,password});
+
+  if(error){
+    status('خطا: '+error.message);
+  }else if(data.session){
+    showApp(data.user);
+  }else{
+    status('ثبت‌نام انجام شد. ایمیل را تأیید کنید و سپس وارد شوید.');
+  }
+};
+
+$('login').onclick = async()=>{
+  const email = $('email').value.trim();
+  const password = $('password').value;
+
+  status('در حال ورود...');
+  const {data,error} = await db.auth.signInWithPassword({
+    email,password
+  });
+
+  if(error){
+    status('خطا در ورود: '+error.message);
+  }else{
+    showApp(data.user);
+  }
+};
+
+$('saveProfile').onclick = saveProfile;
+$('choosePhoto').onclick = ()=>$('photo').click();
+$('send').onclick = sendMessage;
+$('search').oninput = renderUsers;
+$('back').onclick = ()=>{
+  activePeer = null;
+  $('chatArea').classList.add('hidden');
+  $('conversation').classList.remove('hidden');
+  $('back').classList.add('hidden');
+  $('chatTitle').textContent = 'گفت‌وگو';
+};
+
+$('message').addEventListener('keydown',e=>{
+  if(e.key === 'Enter') sendMessage();
+});
+
+$('logout').onclick = async()=>{
+  const {error} = await db.auth.signOut();
+  if(error) status('خطا در خروج: '+error.message);
+  else showLogin();
+};
+
+const {data:sessionData} = await db.auth.getSession();
+if(sessionData.session){
+  showApp(sessionData.session.user);
+}
+
+db.auth.onAuthStateChange((event,session)=>{
+  if(event === 'SIGNED_OUT') showLogin();
 });
 </script>
 </body>
