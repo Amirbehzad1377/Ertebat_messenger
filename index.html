@@ -18,6 +18,7 @@ input,button{width:100%;padding:13px;margin:6px 0;border-radius:9px;font-size:14
 input{background:#101820;color:white;border:1px solid #536474}
 button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer}
 .secondary{background:#405263;color:white}
+.danger{background:#963e3e;color:white}
 .hidden{display:none!important}
 #status{color:#f3d58b;line-height:1.8;font-size:13px}
 .profile{display:flex;align-items:center;gap:12px}
@@ -26,11 +27,13 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .useritem:last-child{border:0}
 .useritem img{width:45px;height:45px;border-radius:50%;object-fit:cover;background:#405263}
 .useritem strong{display:block;color:white}
-.useritem small{color:#b9c5cf}
+.useritem small{display:block;color:#b9c5cf;margin-top:5px}
 #messages{height:310px;overflow:auto;background:#101820;border-radius:12px;padding:10px}
 .msg{max-width:85%;padding:10px;margin:8px 0;border-radius:12px;overflow-wrap:anywhere;background:#405263}
 .msg.mine{margin-right:auto;background:#9c7935;color:white}
 .msg small{display:block;font-size:10px;color:#ddd;margin-top:7px}
+.msg-actions{display:flex;justify-content:flex-end}
+.delete-btn{width:auto;padding:5px 9px;margin:7px 0 0;font-size:11px;background:#733b3b;color:white}
 .topline{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .topline button{width:auto;padding:9px 13px}
 #chatTitle{margin:0}
@@ -77,9 +80,18 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </div>
 
 <div class="panel">
+<h3>گفت‌وگوهای اخیر</h3>
+<div id="recentChats">
+<p class="empty">در حال دریافت گفت‌وگوها...</p>
+</div>
+</div>
+
+<div class="panel">
 <h3>مخاطبان ارتباط</h3>
 <input id="search" placeholder="جست‌وجوی کاربران...">
-<div id="users"><p class="empty">در حال دریافت کاربران...</p></div>
+<div id="users">
+<p class="empty">در حال دریافت کاربران...</p>
+</div>
 </div>
 
 <div class="panel">
@@ -87,7 +99,9 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <h3 id="chatTitle">گفت‌وگو</h3>
 <button id="back" class="secondary hidden">بازگشت</button>
 </div>
-<div id="conversation" class="empty">برای شروع گفت‌وگو، یک مخاطب انتخاب کنید.</div>
+<div id="conversation" class="empty">
+برای شروع گفت‌وگو، یک مخاطب انتخاب کنید.
+</div>
 <div id="chatArea" class="hidden">
 <div id="messages"></div>
 <input id="message" placeholder="پیام خود را بنویسید...">
@@ -102,10 +116,13 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 import { createClient } from
 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
-const SUPABASE_URL = 'https://jrckdselbbedvseeamch.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_eAQbPSsHW-hvaPiYEqcRZg_9r957cxk';
+const SUPABASE_URL =
+'https://jrckdselbbedvseeamch.supabase.co';
 
-const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+const SUPABASE_KEY =
+'sb_publishable_eAQbPSsHW-hvaPiYEqcRZg_9r957cxk';
+
+const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
 let currentUser = null;
@@ -125,16 +142,20 @@ function showApp(user){
   currentUser = user;
   $('auth').classList.add('hidden');
   $('app').classList.remove('hidden');
+
   loadProfile();
   loadUsers();
+  loadRecentChats();
   listenMessages();
 }
 
 function showLogin(){
   currentUser = null;
   activePeer = null;
+
   $('app').classList.add('hidden');
   $('auth').classList.remove('hidden');
+
   if(channel){
     db.removeChannel(channel);
     channel = null;
@@ -154,6 +175,7 @@ async function loadProfile(){
   }
 
   myProfile = data;
+
   const name = data?.display_name || 'کاربر ارتباط';
   const avatar = data?.avatar_url || defaultAvatar;
 
@@ -215,8 +237,23 @@ async function saveProfile(){
 
   status('پروفایل با موفقیت ذخیره شد.');
   $('photo').value = '';
+
   await loadProfile();
   await loadUsers();
+  await loadRecentChats();
+}
+
+async function getDeletedIds(){
+  const {data,error} = await db
+    .from('message_deletions')
+    .select('message_id')
+    .eq('user_id',currentUser.id);
+
+  if(error){
+    throw error;
+  }
+
+  return new Set((data || []).map(x=>String(x.message_id)));
 }
 
 async function loadUsers(){
@@ -237,6 +274,7 @@ async function loadUsers(){
 
 function renderUsers(){
   const search = $('search').value.trim().toLowerCase();
+
   const list = profiles.filter(p =>
     (p.display_name || '').toLowerCase().includes(search)
   );
@@ -257,6 +295,7 @@ function renderUsers(){
     img.src = p.avatar_url || defaultAvatar;
 
     const info = document.createElement('div');
+
     const name = document.createElement('strong');
     name.textContent = p.display_name || 'کاربر ارتباط';
 
@@ -267,19 +306,141 @@ function renderUsers(){
     item.append(img,info);
 
     item.addEventListener('click',()=>openChat(p));
+
     $('users').append(item);
   });
 }
 
+async function loadRecentChats(){
+  if(!currentUser) return;
+
+  try{
+    const {data,error} = await db
+      .from('Messages')
+      .select('id,sender_id,receiver_id,content,created_at')
+      .or(
+        `sender_id.eq.${currentUser.id},receiver_id.eq.${currentUser.id}`
+      )
+      .order('created_at',{ascending:false})
+      .limit(100);
+
+    if(error) throw error;
+
+    const deletedIds = await getDeletedIds();
+    const latest = new Map();
+
+    (data || []).forEach(msg=>{
+      if(deletedIds.has(String(msg.id))) return;
+
+      const peerId = msg.sender_id === currentUser.id
+        ? msg.receiver_id
+        : msg.sender_id;
+
+      if(!latest.has(peerId)){
+        latest.set(peerId,msg);
+      }
+    });
+
+    $('recentChats').replaceChildren();
+
+    const ids = [...latest.keys()];
+
+    if(!ids.length){
+      $('recentChats').innerHTML =
+        '<p class="empty">هنوز گفت‌وگویی ندارید.</p>';
+      return;
+    }
+
+    const {data:users,error:userError} = await db
+      .from('profiles')
+      .select('id,display_name,avatar_url')
+      .in('id',ids);
+
+    if(userError) throw userError;
+
+    const userMap = new Map(
+      (users || []).map(user=>[user.id,user])
+    );
+
+    ids.forEach(id=>{
+      const msg = latest.get(id);
+
+      const peer = userMap.get(id) || {
+        id,
+        display_name:'کاربر ارتباط',
+        avatar_url:null
+      };
+
+      const item = document.createElement('div');
+      item.className = 'useritem';
+
+      const img = document.createElement('img');
+      img.src = peer.avatar_url || defaultAvatar;
+
+      const info = document.createElement('div');
+
+      const name = document.createElement('strong');
+      name.textContent = peer.display_name || 'کاربر ارتباط';
+
+      const detail = document.createElement('small');
+      const preview = String(msg.content || '');
+
+      detail.textContent = preview.length > 45
+        ? preview.slice(0,45)+'...'
+        : preview;
+
+      const time = document.createElement('small');
+      time.textContent = new Date(msg.created_at)
+        .toLocaleString('fa-IR');
+
+      info.append(name,detail,time);
+      item.append(img,info);
+
+      item.addEventListener('click',()=>openChat(peer));
+
+      $('recentChats').append(item);
+    });
+
+  }catch(error){
+    status('خطا در گفت‌وگوهای اخیر: '+error.message);
+  }
+}
+
 function openChat(peer){
   activePeer = peer;
+
   $('chatTitle').textContent =
     peer.display_name || 'کاربر ارتباط';
 
   $('conversation').classList.add('hidden');
   $('chatArea').classList.remove('hidden');
   $('back').classList.remove('hidden');
+
   loadMessages();
+}
+
+async function deleteMessage(messageId,button){
+  if(!confirm('این پیام فقط از صفحه شما حذف شود؟')) return;
+
+  button.disabled = true;
+
+  const {error} = await db
+    .from('message_deletions')
+    .insert({
+      message_id:messageId,
+      user_id:currentUser.id
+    });
+
+  if(error){
+    status('خطا در حذف پیام: '+error.message);
+    button.disabled = false;
+    return;
+  }
+
+  status('پیام از صفحه شما حذف شد.');
+
+  await loadMessages();
+  await loadRecentChats();
 }
 
 async function loadMessages(){
@@ -303,10 +464,29 @@ async function loadMessages(){
     return;
   }
 
+  let deletedIds;
+
+  try{
+    deletedIds = await getDeletedIds();
+  }catch(err){
+    status('خطا در دریافت حذف‌ها: '+err.message);
+    return;
+  }
+
   $('messages').replaceChildren();
 
-  (data || []).forEach(item=>{
+  const visibleMessages = (data || []).filter(
+    item=>!deletedIds.has(String(item.id))
+  );
+
+  if(!visibleMessages.length){
+    $('messages').innerHTML =
+      '<p class="empty">هنوز پیامی در این گفت‌وگو نیست.</p>';
+  }
+
+  visibleMessages.forEach(item=>{
     const div = document.createElement('div');
+
     div.className = 'msg' +
       (item.sender_id === myId ? ' mine' : '');
 
@@ -317,7 +497,20 @@ async function loadMessages(){
     time.textContent = new Date(item.created_at)
       .toLocaleString('fa-IR');
 
-    div.append(content,time);
+    const actions = document.createElement('div');
+    actions.className = 'msg-actions';
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.className = 'delete-btn';
+    deleteBtn.textContent = 'حذف از صفحه من';
+
+    deleteBtn.onclick = ()=>{
+      deleteMessage(item.id,deleteBtn);
+    };
+
+    actions.append(deleteBtn);
+    div.append(content,time,actions);
+
     $('messages').append(div);
   });
 
@@ -331,7 +524,10 @@ function listenMessages(){
     .channel('messages-live')
     .on('postgres_changes',
       {event:'*',schema:'public',table:'Messages'},
-      ()=>loadMessages()
+      ()=>{
+        loadRecentChats();
+        if(activePeer) loadMessages();
+      }
     )
     .subscribe();
 }
@@ -343,6 +539,7 @@ async function sendMessage(){
   }
 
   const content = $('message').value.trim();
+
   if(!content) return;
 
   const {error} = await db.from('Messages').insert({
@@ -357,8 +554,11 @@ async function sendMessage(){
   }
 
   $('message').value = '';
+
   status('پیام ارسال شد.');
-  loadMessages();
+
+  await loadMessages();
+  await loadRecentChats();
 }
 
 $('signup').onclick = async()=>{
@@ -371,7 +571,10 @@ $('signup').onclick = async()=>{
   }
 
   status('در حال ثبت‌نام...');
-  const {data,error} = await db.auth.signUp({email,password});
+
+  const {data,error} = await db.auth.signUp({
+    email,password
+  });
 
   if(error){
     status('خطا: '+error.message);
@@ -387,6 +590,7 @@ $('login').onclick = async()=>{
   const password = $('password').value;
 
   status('در حال ورود...');
+
   const {data,error} = await db.auth.signInWithPassword({
     email,password
   });
@@ -402,8 +606,10 @@ $('saveProfile').onclick = saveProfile;
 $('choosePhoto').onclick = ()=>$('photo').click();
 $('send').onclick = sendMessage;
 $('search').oninput = renderUsers;
+
 $('back').onclick = ()=>{
   activePeer = null;
+
   $('chatArea').classList.add('hidden');
   $('conversation').classList.remove('hidden');
   $('back').classList.add('hidden');
@@ -416,11 +622,16 @@ $('message').addEventListener('keydown',e=>{
 
 $('logout').onclick = async()=>{
   const {error} = await db.auth.signOut();
-  if(error) status('خطا در خروج: '+error.message);
-  else showLogin();
+
+  if(error){
+    status('خطا در خروج: '+error.message);
+  }else{
+    showLogin();
+  }
 };
 
 const {data:sessionData} = await db.auth.getSession();
+
 if(sessionData.session){
   showApp(sessionData.session.user);
 }
