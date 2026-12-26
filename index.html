@@ -32,8 +32,11 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .msg{max-width:85%;padding:10px;margin:8px 0;border-radius:12px;overflow-wrap:anywhere;background:#405263}
 .msg.mine{margin-right:auto;background:#9c7935;color:white}
 .msg small{display:block;font-size:10px;color:#ddd;margin-top:7px}
-.msg-actions{display:flex;justify-content:flex-end}
-.delete-btn{width:auto;padding:5px 9px;margin:7px 0 0;font-size:11px;background:#733b3b;color:white}
+.message-menu{position:fixed;z-index:9999;display:flex;gap:5px;padding:7px;background:#1c2935;border:1px solid #d6ad50;border-radius:12px;box-shadow:0 8px 25px #0009}
+.message-menu.hidden{display:none!important}
+.message-menu button{width:auto;margin:0;padding:9px 12px;font-size:13px}
+.message-menu .danger{background:#963e3e;color:white}
+.msg{user-select:none;-webkit-user-select:none;touch-action:pan-y;cursor:pointer}
 .topline{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .topline button{width:auto;padding:9px 13px}
 #chatTitle{margin:0}
@@ -104,6 +107,11 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </div>
 <div id="chatArea" class="hidden">
 <div id="messages"></div>
+<div id="messageMenu" class="message-menu hidden">
+<button id="copyMessage" class="secondary">کپی</button>
+<button id="shareMessage" class="secondary">اشتراک‌گذاری</button>
+<button id="deleteMessage" class="danger">حذف</button>
+</div>
 <input id="message" placeholder="پیام خود را بنویسید...">
 <button id="send">ارسال پیام</button>
 </div>
@@ -130,6 +138,8 @@ let myProfile = null;
 let activePeer = null;
 let profiles = [];
 let channel = null;
+let selectedMessage = null;
+let longPressTimer = null;
 
 const defaultAvatar =
 'https://ui-avatars.com/api/?name=Ertebat&background=405263&color=ffffff';
@@ -419,28 +429,67 @@ function openChat(peer){
   loadMessages();
 }
 
-async function deleteMessage(messageId,button){
+function hideMessageMenu(){
+  $('messageMenu').classList.add('hidden');
+  selectedMessage = null;
+}
+
+function showMessageMenu(message,x,y){
+  selectedMessage = message;
+  const menu = $('messageMenu');
+  menu.classList.remove('hidden');
+  const left = Math.max(8,Math.min(x,window.innerWidth-menu.offsetWidth-8));
+  const top = Math.max(8,Math.min(y,window.innerHeight-menu.offsetHeight-8));
+  menu.style.left = left+'px';
+  menu.style.top = top+'px';
+}
+
+async function deleteMessage(messageId){
+  hideMessageMenu();
   if(!confirm('این پیام فقط از صفحه شما حذف شود؟')) return;
-
-  button.disabled = true;
-
-  const {error} = await db
-    .from('message_deletions')
-    .insert({
-      message_id:messageId,
-      user_id:currentUser.id
-    });
-
+  const {error} = await db.from('message_deletions').insert({
+    message_id:messageId,
+    user_id:currentUser.id
+  });
   if(error){
     status('خطا در حذف پیام: '+error.message);
-    button.disabled = false;
     return;
   }
-
   status('پیام از صفحه شما حذف شد.');
-
   await loadMessages();
   await loadRecentChats();
+}
+
+async function copySelectedMessage(){
+  if(!selectedMessage) return;
+  const content = selectedMessage.content;
+  try{
+    await navigator.clipboard.writeText(content);
+    status('متن پیام کپی شد.');
+  }catch(error){
+    status('کپی پیام در این مرورگر انجام نشد.');
+  }
+  hideMessageMenu();
+}
+
+async function shareSelectedMessage(){
+  if(!selectedMessage) return;
+  const content = selectedMessage.content;
+  hideMessageMenu();
+  if(navigator.share){
+    try{
+      await navigator.share({text:content});
+    }catch(error){
+      if(error.name !== 'AbortError') status('اشتراک‌گذاری انجام نشد.');
+    }
+  }else{
+    try{
+      await navigator.clipboard.writeText(content);
+      status('اشتراک‌گذاری در این مرورگر پشتیبانی نمی‌شود؛ متن کپی شد.');
+    }catch(error){
+      status('اشتراک‌گذاری در این مرورگر پشتیبانی نمی‌شود.');
+    }
+  }
 }
 
 async function loadMessages(){
@@ -497,20 +546,22 @@ async function loadMessages(){
     time.textContent = new Date(item.created_at)
       .toLocaleString('fa-IR');
 
-    const actions = document.createElement('div');
-    actions.className = 'msg-actions';
-
-    const deleteBtn = document.createElement('button');
-    deleteBtn.className = 'delete-btn';
-    deleteBtn.textContent = 'حذف از صفحه من';
-
-    deleteBtn.onclick = ()=>{
-      deleteMessage(item.id,deleteBtn);
-    };
-
-    actions.append(deleteBtn);
-    div.append(content,time,actions);
-
+    div.append(content,time);
+    div.addEventListener('contextmenu',e=>{
+      e.preventDefault();
+      showMessageMenu({id:item.id,content:item.content},e.clientX,e.clientY);
+    });
+    div.addEventListener('pointerdown',e=>{
+      if(e.pointerType === 'mouse') return;
+      clearTimeout(longPressTimer);
+      const x=e.clientX, y=e.clientY;
+      longPressTimer=setTimeout(()=>{
+        showMessageMenu({id:item.id,content:item.content},x,y);
+      },550);
+    });
+    ['pointerup','pointerleave','pointercancel'].forEach(eventName=>{
+      div.addEventListener(eventName,()=>clearTimeout(longPressTimer));
+    });
     $('messages').append(div);
   });
 
@@ -606,6 +657,15 @@ $('saveProfile').onclick = saveProfile;
 $('choosePhoto').onclick = ()=>$('photo').click();
 $('send').onclick = sendMessage;
 $('search').oninput = renderUsers;
+$('copyMessage').onclick = copySelectedMessage;
+$('shareMessage').onclick = shareSelectedMessage;
+$('deleteMessage').onclick = ()=>{
+  if(selectedMessage) deleteMessage(selectedMessage.id);
+};
+$('messages').addEventListener('scroll',hideMessageMenu);
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#messageMenu')) hideMessageMenu();
+});
 
 $('back').onclick = ()=>{
   activePeer = null;
