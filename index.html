@@ -266,6 +266,29 @@ async function getDeletedIds(){
   return new Set((data || []).map(x=>String(x.message_id)));
 }
 
+async function saveReceipts(messages,receiptStatus){
+  const rows = (messages || [])
+    .filter(item=>item.receiver_id === currentUser.id)
+    .map(item=>({
+      message_id:item.id,
+      user_id:currentUser.id,
+      status:receiptStatus
+    }));
+
+  if(!rows.length) return;
+
+  const {error} = await db
+    .from('message_receipts')
+    .upsert(rows,{
+      onConflict:'message_id,user_id,status',
+      ignoreDuplicates:true
+    });
+
+  if(error){
+    status('خطا در ثبت وضعیت پیام: '+error.message);
+  }
+}
+
 async function loadUsers(){
   const {data,error} = await db
     .from('profiles')
@@ -335,6 +358,8 @@ async function loadRecentChats(){
       .limit(100);
 
     if(error) throw error;
+
+    await saveReceipts(data || [],'delivered');
 
     const deletedIds = await getDeletedIds();
     const latest = new Map();
@@ -513,6 +538,8 @@ async function loadMessages(){
     return;
   }
 
+  await saveReceipts((data || []).filter(item=>item.receiver_id === myId),'read');
+
   let deletedIds;
 
   try{
@@ -527,6 +554,29 @@ async function loadMessages(){
   const visibleMessages = (data || []).filter(
     item=>!deletedIds.has(String(item.id))
   );
+
+  const sentIds = visibleMessages
+    .filter(item=>item.sender_id === myId)
+    .map(item=>item.id);
+
+  const receiptMap = new Map();
+
+  if(sentIds.length){
+    const {data:receiptData,error:receiptError} = await db
+      .from('message_receipts')
+      .select('message_id,status')
+      .eq('user_id',peerId)
+      .in('message_id',sentIds);
+
+    if(!receiptError){
+      (receiptData || []).forEach(receipt=>{
+        const previous = receiptMap.get(String(receipt.message_id));
+        if(!previous || receipt.status === 'read'){
+          receiptMap.set(String(receipt.message_id),receipt.status);
+        }
+      });
+    }
+  }
 
   if(!visibleMessages.length){
     $('messages').innerHTML =
@@ -545,6 +595,15 @@ async function loadMessages(){
     const time = document.createElement('small');
     time.textContent = new Date(item.created_at)
       .toLocaleString('fa-IR');
+
+    if(item.sender_id === myId){
+      const receiptStatus = receiptMap.get(String(item.id));
+      const ticks = document.createElement('span');
+      ticks.textContent = receiptStatus ? '  ✓✓' : '  ✓';
+      ticks.style.color = receiptStatus === 'read' ? '#65c7ff' : '#eeeeee';
+      ticks.style.fontWeight = 'bold';
+      time.append(ticks);
+    }
 
     div.append(content,time);
     div.addEventListener('contextmenu',e=>{
