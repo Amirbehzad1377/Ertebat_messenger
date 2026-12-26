@@ -122,7 +122,9 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const { createClient } = supabase;
+(async()=>{
+try{
+const { createClient } = window.supabase;
 
 const SUPABASE_URL =
 'https://jrckdselbbedvseeamch.supabase.co';
@@ -764,6 +766,11 @@ if(sessionData.session){
 db.auth.onAuthStateChange((event,session)=>{
   if(event === 'SIGNED_OUT') showLogin();
 });
+}catch(error){
+  const el=document.getElementById('status');
+  if(el) el.textContent='خطای اجرای برنامه: '+(error.message || error);
+}
+})();
 </script>
 </body>
 </html>
