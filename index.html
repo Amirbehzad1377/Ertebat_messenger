@@ -639,8 +639,13 @@ function listenMessages(){
         if(activePeer) loadMessages();
       }
     )
+    .on('postgres_changes',
+      {event:'*',schema:'public',table:'message_receipts'},
+      ()=>{
+        if(activePeer) loadMessages();
+      }
+    )
     .subscribe();
-}
 
 async function sendMessage(){
   if(!activePeer){
