@@ -189,7 +189,7 @@ function startPresence(){
   if(presenceTimer) clearInterval(presenceTimer);
   updateLastSeen();
   presenceTimer = setInterval(()=>{
-    if(document.visibilityState === 'visible') updateLastSeen();
+    if(document.visibilityState === 'visible'){ updateLastSeen(); loadUsers(); }
   },45000);
 }
 
