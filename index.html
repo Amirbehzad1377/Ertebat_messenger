@@ -40,13 +40,11 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .topline{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .topline button{width:auto;padding:9px 13px}
 #chatTitle{margin:0}
-#photo,#chatImage,#chatVideo,#chatFile{display:none}
+#photo,#chatAny{display:none}
 .chat-image{display:block;max-width:100%;max-height:260px;border-radius:10px;margin-top:5px;object-fit:contain}
 .composer{display:flex;align-items:center;gap:7px;margin-top:7px}
 .composer input{flex:1;min-width:0;margin:6px 0}
 .composer button{width:48px;min-width:48px;height:46px;padding:0;margin:0;font-size:25px;border-radius:10px}
-.attach-menu{display:flex;gap:7px;flex-wrap:wrap;padding:8px;background:#263746;border-radius:10px;margin:5px 0}
-.attach-menu button{width:auto;flex:1;margin:0;padding:10px;font-size:13px}
 .media-video{display:block;max-width:100%;max-height:280px;border-radius:10px;margin-top:5px}
 .file-link{display:inline-block;color:#fff;background:#405263;padding:10px;border-radius:8px;text-decoration:underline;overflow-wrap:anywhere}
 .empty{text-align:center;color:#b9c5cf;padding:20px}
@@ -126,14 +124,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <input id="message" placeholder="پیام خود را بنویسید...">
 <button id="send" type="button">ارسال</button>
 </div>
-<div id="attachMenu" class="attach-menu hidden">
-<button id="pickImage" class="secondary" type="button">عکس</button>
-<button id="pickVideo" class="secondary" type="button">فیلم</button>
-<button id="pickFile" class="secondary" type="button">فایل</button>
-</div>
-<input id="chatImage" type="file" accept="image/jpeg,image/png,image/webp">
-<input id="chatVideo" type="file" accept="video/*">
-<input id="chatFile" type="file">
+<input id="chatAny" type="file" accept="image/*,video/*,*/*">
 </div>
 </div>
 
@@ -472,6 +463,8 @@ async function loadRecentChats(){
       const preview = String(msg.content || '');
 
       detail.textContent = preview.startsWith('IMAGE:') ? '📷 عکس' :
+        preview.startsWith('VIDEO:') ? '🎬 فیلم' :
+        preview.startsWith('FILE:') ? '📎 فایل' :
         (preview.length > 45 ? preview.slice(0,45)+'...' : preview);
 
       const time = document.createElement('small');
@@ -679,15 +672,38 @@ async function loadMessages(){
       (item.sender_id === myId ? ' mine' : '');
 
     const content = document.createElement('div');
-    if(String(item.content || '').startsWith('IMAGE:')){
+    const messageContent = String(item.content || '');
+    if(messageContent.startsWith('IMAGE:')){
       const img = document.createElement('img');
       img.className = 'chat-image';
-      img.src = String(item.content).slice(6);
+      img.src = messageContent.slice(6);
       img.alt = 'عکس ارسال‌شده';
       img.loading = 'lazy';
       content.append(img);
+    }else if(messageContent.startsWith('VIDEO:')){
+      const video = document.createElement('video');
+      video.className = 'media-video';
+      video.controls = true;
+      video.playsInline = true;
+      const source = document.createElement('source');
+      source.src = messageContent.slice(6);
+      video.append(source);
+      content.append(video);
+    }else if(messageContent.startsWith('FILE:')){
+      try{
+        const fileInfo = JSON.parse(messageContent.slice(5));
+        const link = document.createElement('a');
+        link.className = 'file-link';
+        link.href = fileInfo.url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = '📎 ' + (fileInfo.name || 'دریافت فایل');
+        content.append(link);
+      }catch(error){
+        content.textContent = messageContent;
+      }
     }else{
-      content.textContent = item.content;
+      content.textContent = messageContent;
     }
 
     const time = document.createElement('small');
@@ -800,6 +816,75 @@ async function sendChatImage(){
   await loadRecentChats();
 }
 
+async function sendChatMedia(){
+  const file = $('chatAny').files[0];
+  if(!file) return;
+  if(!activePeer){
+    status('ابتدا یک مخاطب انتخاب کنید.');
+    $('chatAny').value = '';
+    return;
+  }
+
+  const isImage = file.type.startsWith('image/');
+  const isVideo = file.type.startsWith('video/');
+  const isAllowedImage = ['image/jpeg','image/png','image/webp'].includes(file.type);
+  if(isImage && !isAllowedImage){
+    status('فقط عکس JPG، PNG یا WEBP مجاز است.');
+    $('chatAny').value = '';
+    return;
+  }
+  if(file.size > (isImage ? 5 : 20) * 1024 * 1024){
+    status(isImage ? 'حجم عکس باید کمتر از ۵ مگابایت باشد.' : 'حجم فیلم یا فایل باید کمتر از ۲۰ مگابایت باشد.');
+    $('chatAny').value = '';
+    return;
+  }
+
+  const kind = isImage ? 'عکس' : isVideo ? 'فیلم' : 'فایل';
+  status('در حال بارگذاری ' + kind + '...');
+  const bucket = isImage ? 'chat-images' : 'chat-files';
+  const originalExt = (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const fallbackExt = isImage ? 'jpg' : isVideo ? 'mp4' : 'bin';
+  const ext = originalExt || fallbackExt;
+  const path = currentUser.id + '/' + Date.now() + '-' +
+    Math.random().toString(36).slice(2) + '.' + ext;
+
+  const {error:uploadError} = await db.storage
+    .from(bucket)
+    .upload(path,file,{contentType:file.type || 'application/octet-stream',upsert:false});
+
+  if(uploadError){
+    status('خطا در بارگذاری: '+uploadError.message);
+    $('chatAny').value = '';
+    return;
+  }
+
+  const {data:urlData} = db.storage.from(bucket).getPublicUrl(path);
+  let content;
+  if(isImage){
+    content = 'IMAGE:' + urlData.publicUrl;
+  }else if(isVideo){
+    content = 'VIDEO:' + urlData.publicUrl;
+  }else{
+    content = 'FILE:' + JSON.stringify({name:file.name,url:urlData.publicUrl});
+  }
+
+  const {error} = await db.from('Messages').insert({
+    sender_id:currentUser.id,
+    receiver_id:activePeer.id,
+    content
+  });
+
+  $('chatAny').value = '';
+  if(error){
+    status(kind + ' بارگذاری شد اما ارسال پیام ناموفق بود: '+error.message);
+    return;
+  }
+
+  status(kind + ' ارسال شد.');
+  await loadMessages();
+  await loadRecentChats();
+}
+
 async function sendMessage(){
   if(!activePeer){
     status('ابتدا یک مخاطب انتخاب کنید.');
@@ -873,11 +958,8 @@ $('login').onclick = async()=>{
 $('saveProfile').onclick = saveProfile;
 $('choosePhoto').onclick = ()=>$('photo').click();
 $('send').onclick = sendMessage;
-$('attachButton').onclick = ()=>$('attachMenu').classList.toggle('hidden');
-$('pickImage').onclick = ()=>$('chatImage').click();
-$('pickVideo').onclick = ()=>$('chatVideo').click();
-$('pickFile').onclick = ()=>$('chatFile').click();
-$('chatImage').onchange = sendChatImage;
+$('attachButton').onclick = ()=>$('chatAny').click();
+$('chatAny').onchange = sendChatMedia;
 $('search').oninput = renderUsers;
 $('copyMessage').onclick = copySelectedMessage;
 $('shareMessage').onclick = shareSelectedMessage;
