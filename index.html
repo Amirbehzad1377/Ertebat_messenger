@@ -120,9 +120,9 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </section>
 </main>
 
-<script type="module">
-import { createClient } from
-'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const { createClient } = supabase;
 
 const SUPABASE_URL =
 'https://jrckdselbbedvseeamch.supabase.co';
