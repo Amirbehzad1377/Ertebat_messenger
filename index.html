@@ -106,6 +106,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 برای شروع گفت‌وگو، یک مخاطب انتخاب کنید.
 </div>
 <div id="chatArea" class="hidden">
+<div id="typingStatus" class="hidden" style="color:#e5bd63;font-size:12px;padding:5px 8px">در حال نوشتن...</div>
 <div id="messages"></div>
 <div id="messageMenu" class="message-menu hidden">
 <button id="copyMessage" class="secondary">کپی</button>
@@ -140,6 +141,8 @@ let myProfile = null;
 let activePeer = null;
 let profiles = [];
 let channel = null;
+let typingChannel = null;
+let typingHideTimer = null;
 let presenceTimer = null;
 let selectedMessage = null;
 let longPressTimer = null;
@@ -471,7 +474,9 @@ async function loadRecentChats(){
 }
 
 function openChat(peer){
+  stopTypingListener();
   activePeer = peer;
+  startTypingListener(peer);
 
   $('chatTitle').textContent =
     peer.display_name || 'کاربر ارتباط';
@@ -481,6 +486,43 @@ function openChat(peer){
   $('back').classList.remove('hidden');
 
   loadMessages();
+}
+
+function stopTypingListener(){
+  if(typingChannel){
+    db.removeChannel(typingChannel);
+    typingChannel = null;
+  }
+  if(typingHideTimer){
+    clearTimeout(typingHideTimer);
+    typingHideTimer = null;
+  }
+  $('typingStatus').classList.add('hidden');
+}
+
+function startTypingListener(peer){
+  const ids = [currentUser.id,peer.id].sort();
+  const room = 'typing-' + ids.join('-');
+  typingChannel = db.channel(room);
+  typingChannel
+    .on('broadcast',{event:'typing'},({payload})=>{
+      if(payload?.user_id === currentUser.id) return;
+      $('typingStatus').classList.remove('hidden');
+      if(typingHideTimer) clearTimeout(typingHideTimer);
+      typingHideTimer = setTimeout(()=>{
+        $('typingStatus').classList.add('hidden');
+      },2000);
+    })
+    .subscribe();
+}
+
+async function sendTypingSignal(){
+  if(!typingChannel || !activePeer) return;
+  await typingChannel.send({
+    type:'broadcast',
+    event:'typing',
+    payload:{user_id:currentUser.id}
+  });
 }
 
 function hideMessageMenu(){
@@ -762,6 +804,7 @@ document.addEventListener('click',e=>{
 });
 
 $('back').onclick = ()=>{
+  stopTypingListener();
   activePeer = null;
 
   $('chatArea').classList.add('hidden');
@@ -770,11 +813,13 @@ $('back').onclick = ()=>{
   $('chatTitle').textContent = 'گفت‌وگو';
 };
 
+$('message').addEventListener('input',sendTypingSignal);
 $('message').addEventListener('keydown',e=>{
   if(e.key === 'Enter') sendMessage();
 });
 
 $('logout').onclick = async()=>{
+  stopTypingListener();
   await updateLastSeen();
   const {error} = await db.auth.signOut();
 
