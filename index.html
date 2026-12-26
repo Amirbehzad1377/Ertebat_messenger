@@ -39,6 +39,9 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .msg{user-select:none;-webkit-user-select:none;touch-action:pan-y;cursor:pointer}
 .topline{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .topline button{width:auto;padding:9px 13px}
+.bell-button{width:42px!important;height:42px;padding:0!important;margin:0 0 0 auto!important;font-size:21px!important;border-radius:50%!important;position:relative}
+.bell-button.enabled{background:#d6ad50;color:#17212b}
+.profile-actions{display:flex;align-items:center;gap:8px}
 #chatTitle{margin:0}
 #photo,#chatAny{display:none}
 .chat-image{display:block;max-width:100%;max-height:260px;border-radius:10px;margin-top:5px;object-fit:contain}
@@ -79,14 +82,17 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <small>پروفایل من</small>
 </div>
 </div>
+<div class="profile-actions">
+<button id="enableNotifications" class="secondary bell-button" type="button" aria-label="اعلان‌ها" title="فعال‌سازی اعلان پیام جدید">🔔</button>
 <button id="logout" class="secondary">خروج</button>
+</div>
 </div>
 
 <input id="nameInput" placeholder="نام نمایشی شما">
 <input id="photo" type="file" accept="image/*">
 <button id="choosePhoto" class="secondary">انتخاب عکس پروفایل</button>
 <button id="saveProfile">ذخیره پروفایل</button>
-<button id="enableNotifications" class="secondary" type="button">فعال‌سازی اعلان پیام جدید</button>
+
 </div>
 
 <div class="panel">
@@ -749,8 +755,11 @@ async function enableNotifications(){
   }
   const permission = await Notification.requestPermission();
   if(permission === 'granted'){
+    $('enableNotifications').classList.add('enabled');
+    $('enableNotifications').title = 'اعلان پیام فعال است';
     status('اعلان پیام جدید فعال شد.');
   }else{
+    $('enableNotifications').classList.remove('enabled');
     status('اجازه اعلان داده نشد. می‌توانید از تنظیمات مرورگر آن را فعال کنید.');
   }
 }
@@ -997,6 +1006,10 @@ $('login').onclick = async()=>{
 
 $('saveProfile').onclick = saveProfile;
 $('enableNotifications').onclick = enableNotifications;
+if('Notification' in window && Notification.permission === 'granted'){
+  $('enableNotifications').classList.add('enabled');
+  $('enableNotifications').title = 'اعلان پیام فعال است';
+}
 $('choosePhoto').onclick = ()=>$('photo').click();
 $('send').onclick = sendMessage;
 $('attachButton').onclick = ()=>$('chatAny').click();
