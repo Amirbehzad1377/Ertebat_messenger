@@ -140,6 +140,7 @@ let myProfile = null;
 let activePeer = null;
 let profiles = [];
 let channel = null;
+let presenceTimer = null;
 let selectedMessage = null;
 let longPressTimer = null;
 
@@ -152,6 +153,7 @@ function status(message){
 
 function showApp(user){
   currentUser = user;
+  startPresence();
   $('auth').classList.add('hidden');
   $('app').classList.remove('hidden');
 
@@ -162,6 +164,7 @@ function showApp(user){
 }
 
 function showLogin(){
+  if(presenceTimer){ clearInterval(presenceTimer); presenceTimer=null; }
   currentUser = null;
   activePeer = null;
 
@@ -172,6 +175,30 @@ function showLogin(){
     db.removeChannel(channel);
     channel = null;
   }
+}
+
+async function updateLastSeen(){
+  if(!currentUser) return;
+  const {error} = await db.from('profiles')
+    .update({last_seen:new Date().toISOString()})
+    .eq('id',currentUser.id);
+  if(error) status('خطا در ثبت وضعیت آنلاین: '+error.message);
+}
+
+function startPresence(){
+  if(presenceTimer) clearInterval(presenceTimer);
+  updateLastSeen();
+  presenceTimer = setInterval(()=>{
+    if(document.visibilityState === 'visible') updateLastSeen();
+  },45000);
+}
+
+function presenceLabel(lastSeen){
+  if(!lastSeen) return 'آخرین بازدید نامشخص';
+  const time = new Date(lastSeen).getTime();
+  if(!Number.isFinite(time)) return 'آخرین بازدید نامشخص';
+  if(Date.now()-time < 120000) return 'آنلاین';
+  return 'آخرین بازدید: '+new Date(lastSeen).toLocaleString('fa-IR');
 }
 
 async function loadProfile(){
@@ -294,7 +321,7 @@ async function saveReceipts(messages,receiptStatus){
 async function loadUsers(){
   const {data,error} = await db
     .from('profiles')
-    .select('id,display_name,avatar_url')
+    .select('id,display_name,avatar_url,last_seen')
     .neq('id',currentUser.id)
     .order('display_name');
 
@@ -335,7 +362,7 @@ function renderUsers(){
     name.textContent = p.display_name || 'کاربر ارتباط';
 
     const detail = document.createElement('small');
-    detail.textContent = 'برای گفت‌وگو لمس کنید';
+    detail.textContent = presenceLabel(p.last_seen);
 
     info.append(name,detail);
     item.append(img,info);
@@ -748,6 +775,7 @@ $('message').addEventListener('keydown',e=>{
 });
 
 $('logout').onclick = async()=>{
+  await updateLastSeen();
   const {error} = await db.auth.signOut();
 
   if(error){
