@@ -40,8 +40,15 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .topline{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .topline button{width:auto;padding:9px 13px}
 #chatTitle{margin:0}
-#photo,#chatImage{display:none}
+#photo,#chatImage,#chatVideo,#chatFile{display:none}
 .chat-image{display:block;max-width:100%;max-height:260px;border-radius:10px;margin-top:5px;object-fit:contain}
+.composer{display:flex;align-items:center;gap:7px;margin-top:7px}
+.composer input{flex:1;min-width:0;margin:6px 0}
+.composer button{width:48px;min-width:48px;height:46px;padding:0;margin:0;font-size:25px;border-radius:10px}
+.attach-menu{display:flex;gap:7px;flex-wrap:wrap;padding:8px;background:#263746;border-radius:10px;margin:5px 0}
+.attach-menu button{width:auto;flex:1;margin:0;padding:10px;font-size:13px}
+.media-video{display:block;max-width:100%;max-height:280px;border-radius:10px;margin-top:5px}
+.file-link{display:inline-block;color:#fff;background:#405263;padding:10px;border-radius:8px;text-decoration:underline;overflow-wrap:anywhere}
 .empty{text-align:center;color:#b9c5cf;padding:20px}
 </style>
 </head>
@@ -114,10 +121,19 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <button id="shareMessage" class="secondary">اشتراک‌گذاری</button>
 <button id="deleteMessage" class="danger">حذف</button>
 </div>
+<div class="composer">
+<button id="attachButton" class="secondary" type="button" aria-label="افزودن رسانه">＋</button>
 <input id="message" placeholder="پیام خود را بنویسید...">
+<button id="send" type="button">ارسال</button>
+</div>
+<div id="attachMenu" class="attach-menu hidden">
+<button id="pickImage" class="secondary" type="button">عکس</button>
+<button id="pickVideo" class="secondary" type="button">فیلم</button>
+<button id="pickFile" class="secondary" type="button">فایل</button>
+</div>
 <input id="chatImage" type="file" accept="image/jpeg,image/png,image/webp">
-<button id="send">ارسال پیام</button>
-<button id="chooseChatImage" class="secondary">ارسال عکس</button>
+<input id="chatVideo" type="file" accept="video/*">
+<input id="chatFile" type="file">
 </div>
 </div>
 
@@ -857,7 +873,10 @@ $('login').onclick = async()=>{
 $('saveProfile').onclick = saveProfile;
 $('choosePhoto').onclick = ()=>$('photo').click();
 $('send').onclick = sendMessage;
-$('chooseChatImage').onclick = ()=>$('chatImage').click();
+$('attachButton').onclick = ()=>$('attachMenu').classList.toggle('hidden');
+$('pickImage').onclick = ()=>$('chatImage').click();
+$('pickVideo').onclick = ()=>$('chatVideo').click();
+$('pickFile').onclick = ()=>$('chatFile').click();
 $('chatImage').onchange = sendChatImage;
 $('search').oninput = renderUsers;
 $('copyMessage').onclick = copySelectedMessage;
