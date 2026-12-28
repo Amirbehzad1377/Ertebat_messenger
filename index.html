@@ -163,12 +163,24 @@ let typingHideTimer = null;
 let presenceTimer = null;
 let selectedMessage = null;
 let longPressTimer = null;
+let notificationRegistration = null;
 
 const defaultAvatar =
 'https://ui-avatars.com/api/?name=Ertebat&background=405263&color=ffffff';
 
 function status(message){
   $('status').textContent = message;
+}
+
+async function registerNotificationWorker(){
+  if(!('serviceWorker' in navigator)){
+    throw new Error('مرورگر از سرویس اعلان پشتیبانی نمی‌کند.');
+  }
+  if(!notificationRegistration){
+    notificationRegistration = await navigator.serviceWorker.register('./sw.js');
+  }
+  await navigator.serviceWorker.ready;
+  return notificationRegistration;
 }
 
 function showApp(user){
@@ -753,18 +765,28 @@ async function enableNotifications(){
     status('این مرورگر از اعلان پیام پشتیبانی نمی‌کند.');
     return;
   }
-  const permission = await Notification.requestPermission();
-  if(permission === 'granted'){
+  try{
+    const permission = await Notification.requestPermission();
+    if(permission !== 'granted'){
+      $('enableNotifications').classList.remove('enabled');
+      status('اجازه اعلان داده نشد. تنظیمات اعلان مرورگر را بررسی کنید.');
+      return;
+    }
+    const registration = await registerNotificationWorker();
     $('enableNotifications').classList.add('enabled');
     $('enableNotifications').title = 'اعلان پیام فعال است';
-    status('اعلان پیام جدید فعال شد.');
-  }else{
-    $('enableNotifications').classList.remove('enabled');
-    status('اجازه اعلان داده نشد. می‌توانید از تنظیمات مرورگر آن را فعال کنید.');
+    await registration.showNotification('ارتباط آماده است',{
+      body:'اعلان‌های برنامه فعال شدند.',
+      icon:defaultAvatar,
+      tag:'ertebat-notification-test'
+    });
+    status('اعلان آزمایشی ارسال شد. اگر آن را دیدید، نمایش اعلان درست است.');
+  }catch(error){
+    status('فعال‌سازی اعلان ناموفق بود: '+error.message);
   }
 }
 
-function notifyIncoming(payload){
+async function notifyIncoming(payload){
   const msg = payload?.new;
   if(!msg || msg.receiver_id !== currentUser?.id || msg.sender_id === currentUser?.id) return;
   if(!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -777,16 +799,17 @@ function notifyIncoming(payload){
     raw.startsWith('VIDEO:') ? '🎬 فیلم جدید' :
     raw.startsWith('FILE:') ? '📎 فایل جدید' : raw.slice(0,100);
 
-  const notice = new Notification('پیام جدید از ' + senderName,{
-    body:preview,
-    icon:sender?.avatar_url || defaultAvatar
-  });
-  notice.onclick = ()=>{
-    window.focus();
-    const peer = profiles.find(p=>p.id === msg.sender_id);
-    if(peer) openChat(peer);
-    notice.close();
-  };
+  try{
+    const registration = await registerNotificationWorker();
+    await registration.showNotification('پیام جدید از ' + senderName,{
+      body:preview,
+      icon:sender?.avatar_url || defaultAvatar,
+      tag:'ertebat-message-' + msg.id,
+      data:{senderId:msg.sender_id}
+    });
+  }catch(error){
+    status('خطا در نمایش اعلان: '+error.message);
+  }
 }
 
 function listenMessages(){
@@ -1051,6 +1074,12 @@ $('logout').onclick = async()=>{
     showLogin();
   }
 };
+
+if('serviceWorker' in navigator){
+  registerNotificationWorker().catch(error=>{
+    console.warn('Service worker registration failed:',error);
+  });
+}
 
 const {data:sessionData} = await db.auth.getSession();
 
