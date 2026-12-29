@@ -213,6 +213,22 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
  #app>.panel[data-app-tab]{margin-top:4px}
  #app.chat-open>#chatPanel{border-left:1px solid #29465b;border-right:1px solid #29465b}
 }
+
+#app.chat-open>#chatPanel{display:flex!important}
+#chatPanel .topline #back{font-size:0}
+#chatPanel .topline #back:after{content:"→";font-size:23px}
+#chatPanel #manageGroupAdmins{width:auto;min-width:40px;padding:8px;font-size:11px}
+#profilePanel #choosePhoto:before{content:"▣  "}
+#profilePanel #saveProfile:before{content:"✓  "}
+#profilePanel #logout:before{content:"↪  "}
+#chatPanel #pinMessage:before{content:"📌  "}
+#chatPanel #replyMessage:before{content:"↩  "}
+#chatPanel #openReactionPicker:before{content:"☺  "}
+#chatPanel #forwardMessage:before{content:"➦  "}
+#chatPanel #editMessage:before{content:"✎  "}
+#chatPanel #copyMessage:before{content:"▢  "}
+#chatPanel #shareMessage:before{content:"↗  "}
+#chatPanel #deleteForMe:before,#chatPanel #deleteForEveryone:before{content:"⌫  "}
 </style>
 </head>
 <body>
@@ -3297,6 +3313,7 @@ document.addEventListener('click',e=>{
 });
 
 $('back').onclick = ()=>{
+  $('app').classList.remove('chat-open');
   resetMessageSearch();
   stopTypingListener();
   activePeer = null;
