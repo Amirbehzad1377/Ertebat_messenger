@@ -150,7 +150,22 @@ body>header h1{font-size:23px;letter-spacing:.3px}
 body>header p{font-size:11px}
 #status{max-width:650px;margin:8px auto;padding:7px 14px;color:#e8d39e;font-size:11px}
 #app{max-width:720px;margin:0 auto;padding:0 12px 94px}
-.app-topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 4px;background:#101820eF;backdrop-filter:blur(12px)}
+.app-topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 4px;background:#101820f5;backdrop-filter:blur(12px);border-bottom:1px solid #263747}
+#appShell>.app-topbar>.panel{flex:1;min-width:0;margin:0;padding:5px 8px;border:1px solid #34495a;border-radius:14px;background:#1c2935}
+#appShell>.app-topbar>.panel>.topline{gap:7px}
+#appShell>.app-topbar .profile{gap:8px;min-width:0}
+#appShell>.app-topbar .profile .avatar{width:42px;height:42px;flex-shrink:0}
+#appShell>.app-topbar .profile strong{display:block;max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+#appShell>.app-topbar .profile small{font-size:10px;color:#aab8c5}
+#appShell>.app-topbar .profile-actions{gap:5px}
+#appShell>.app-topbar #logout{width:36px;height:36px;margin:0;padding:5px;font-size:0}
+#appShell>.app-topbar #logout svg{width:18px;height:18px}
+#appShell>.app-topbar .bell-button{width:36px!important;height:36px!important;font-size:0!important}
+#appShell>.app-topbar .profile-more-button{width:36px!important;height:36px!important}
+#appShell>.app-topbar .profile-edit-menu{position:absolute;top:62px;right:8px;left:8px;z-index:60;max-width:520px;margin:0 auto}
+#appShell>.app-topbar{position:sticky}
+.app-topbar-title{flex-shrink:0;font-size:12px}
+.app-topbar-mark{width:30px;height:30px}
 .app-topbar-title{display:flex;align-items:center;gap:9px;color:#f1d38e;font-weight:700;font-size:14px}
 .app-topbar-mark{width:34px;height:34px;display:grid;place-items:center;border:1px solid #b18b42;border-radius:12px;background:#1c2935;color:#f3d58b}
 .app-topbar-mark svg{width:21px;height:21px}
@@ -163,7 +178,7 @@ body>header p{font-size:11px}
 .app-view h3{display:flex;align-items:center;gap:8px;font-size:15px}
 .app-section-heading{display:flex;align-items:center;gap:8px;margin:0 0 12px;color:#f0d28e;font-size:14px}
 .app-section-heading svg{width:19px;height:19px;flex-shrink:0}
-.app-nav{position:fixed;z-index:1000;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#111c26f5;border-top:1px solid #80652f;backdrop-filter:blur(16px)}
+.app-nav{position:fixed;z-index:1000;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#111c26f5;border-top:1px solid #80652f;backdrop-filter:blur(16px)}
 .app-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:54px;margin:0;padding:6px 3px;border:1px solid transparent;border-radius:13px;background:transparent;color:#9eacb8;font-size:10px;font-weight:500}
 .app-nav button svg{width:21px;height:21px;stroke:currentColor}
 .app-nav button.active{background:#3a3020;border-color:#94743a;color:#f3d58b}
@@ -3341,10 +3356,8 @@ $('back').onclick = ()=>{
   shell.id='appShell';
   const topbar=document.createElement('div');
   topbar.className='app-topbar';
-  topbar.innerHTML='<div class="app-topbar-title"><span class="app-topbar-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.8 9h16.4M3.8 15h16.4M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5S9.6 5.9 12 3.5Z"/></svg></span><span id="appViewTitle">گفت‌وگوها</span></div><div class="app-topbar-actions"></div>';
-  const topActions=topbar.querySelector('.app-topbar-actions');
-  const bell=$('enableNotifications');
-  if(bell) topActions.append(bell);
+  topbar.innerHTML='<div class="app-topbar-title"><span class="app-topbar-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.8 9h16.4M3.8 15h16.4M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5S9.6 5.9 12 3.5Z"/></svg></span><span id="appViewTitle">ارتباط</span></div>';
+  topbar.append(profilePanel);
 
   const views=document.createElement('div');
   views.id='appViews';
@@ -3355,10 +3368,9 @@ $('back').onclick = ()=>{
     views.append(view);
     return view;
   };
-  makeView('chatsView','گفت‌وگوها',[recentPanel,favoritePanel]);
+  makeView('chatsView','گفت‌وگوها',[recentPanel]);
   makeView('groupsView','گروه‌ها',[groupPanel]);
-  makeView('contactsView','مخاطبین',[contactsPanel]);
-  makeView('profileView','پروفایل',[profilePanel]);
+  makeView('contactsView','مخاطبین',[favoritePanel,contactsPanel]);
   makeView('chatView','گفت‌وگو',[chatPanel]);
 
   const nav=document.createElement('nav');
@@ -3366,8 +3378,7 @@ $('back').onclick = ()=>{
   const navItems=[
     ['chats','گفت‌وگوها','<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.5 9.5 0 0 1-4-.9L3 20l1.2-4A8.3 8.3 0 1 1 21 11.5Z"/><path d="M8 11h8M8 14h5"/>'],
     ['groups','گروه‌ها','<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'],
-    ['contacts','مخاطبین','<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M18 8v6M15 11h6"/>'],
-    ['profile','پروفایل','<circle cx="12" cy="8" r="3.5"/><path d="M4 21a8 8 0 0 1 16 0"/>']
+    ['contacts','مخاطبین','<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M18 8v6M15 11h6"/>']
   ];
   navItems.forEach(([key,label,path])=>{
     const button=document.createElement('button');
