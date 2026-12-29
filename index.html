@@ -329,6 +329,7 @@ let profiles = [];
 let groupMemberProfiles = [];
 let forwardProfiles = [];
 let favoriteContacts = [];
+let favoriteContactsLoaded = false;
 const profileCache = new Map();
 let userSearchTimer = null;
 let groupSearchTimer = null;
@@ -614,7 +615,7 @@ async function loadUsers(query=$('search').value){
     if(requestId !== userSearchRequest || !currentUser) return;
     profiles = rows;
     renderUsers();
-    if(requestId === 1 || !favoriteContacts.length) await loadFavoriteContacts();
+    if(!favoriteContactsLoaded) await loadFavoriteContacts();
   }catch(error){
     if(requestId === userSearchRequest) status('خطا در دریافت کاربران: '+error.message);
   }
@@ -645,6 +646,7 @@ async function loadFavoriteContacts(){
   }
   favoriteContacts = ids.map(id=>byId.get(id)).filter(Boolean);
   cacheProfiles(favoriteContacts);
+  favoriteContactsLoaded = true;
   renderFavoriteContacts();
   renderUsers();
 }
