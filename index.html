@@ -543,16 +543,14 @@ async function saveProfile(){
   await loadRecentChats();
 }
 
-async function getDeletedIds(){
-  const {data,error} = await db
-    .from('message_deletions')
+async function getDeletedIds(messageIds){
+  if(Array.isArray(messageIds) && !messageIds.length) return new Set();
+  let query = db.from('message_deletions')
     .select('message_id')
     .eq('user_id',currentUser.id);
-
-  if(error){
-    throw error;
-  }
-
+  if(Array.isArray(messageIds)) query = query.in('message_id',messageIds);
+  const {data,error} = await query;
+  if(error) throw error;
   return new Set((data || []).map(x=>String(x.message_id)));
 }
 
@@ -1047,7 +1045,7 @@ async function loadRecentChats(){
     const allMessages = recentMessages || [];
     const [,deletedIds] = await Promise.all([
       saveReceipts(allMessages,'delivered'),
-      getDeletedIds()
+      getDeletedIds(allMessages.map(message=>message.id))
     ]);
     const latest = new Map();
 
@@ -1594,7 +1592,7 @@ async function loadMessages(){
   try{
     const [,deletions] = await Promise.all([
       saveReceipts((data || []).filter(item=>item.receiver_id === myId),'read'),
-      getDeletedIds()
+      getDeletedIds((data || []).map(message=>message.id))
     ]);
     deletedIds = deletions;
   }catch(err){
