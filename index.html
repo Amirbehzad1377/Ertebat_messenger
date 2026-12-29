@@ -215,6 +215,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <div id="users">
 <p class="empty">در حال دریافت کاربران...</p>
 </div>
+<button id="loadMoreUsers" class="secondary hidden" type="button">نمایش کاربران بیشتر</button>
 </div>
 
 <div class="panel">
@@ -378,6 +379,7 @@ let userSearchTimer = null;
 let groupSearchTimer = null;
 let forwardSearchTimer = null;
 let userSearchRequest = 0;
+let userSearchHasMore = false;
 let groupSearchRequest = 0;
 let forwardSearchRequest = 0;
 let channel = null;
@@ -687,12 +689,12 @@ async function ensureProfilesLoaded(ids){
   cacheProfiles(data);
 }
 
-async function searchProfiles(query,limit=40){
+async function searchProfiles(query,limit=40,offset=0){
   let request = db.from('profiles')
     .select('id,display_name,avatar_url,last_seen')
     .neq('id',currentUser.id)
     .order('display_name')
-    .limit(limit);
+    .range(offset,offset+limit-1);
   const term = String(query || '').trim();
   if(term) request = request.ilike('display_name','%'+term+'%');
   const {data,error} = await request;
@@ -701,17 +703,23 @@ async function searchProfiles(query,limit=40){
   return data || [];
 }
 
-async function loadUsers(query=$('search').value){
+async function loadUsers(query=$('search').value,append=false){
   if(!currentUser) return;
   const requestId = ++userSearchRequest;
+  const offset = append ? profiles.length : 0;
+  $('loadMoreUsers').disabled = true;
+  if(!append) userSearchHasMore = false;
   try{
-    const rows = await searchProfiles(query,40);
+    const rows = await searchProfiles(query,40,offset);
     if(requestId !== userSearchRequest || !currentUser) return;
-    profiles = rows;
+    profiles = append ? profiles.concat(rows) : rows;
+    userSearchHasMore = rows.length === 40;
     renderUsers();
     if(!favoriteContactsLoaded) await loadFavoriteContacts();
   }catch(error){
     if(requestId === userSearchRequest) status('خطا در دریافت کاربران: '+error.message);
+  }finally{
+    if(requestId === userSearchRequest) $('loadMoreUsers').disabled = false;
   }
 }
 
@@ -1171,17 +1179,15 @@ async function loadGroupMessages(){
 }
 
 function renderUsers(){
-  const search = $('search').value.trim().toLowerCase();
   const favoriteIds = new Set(favoriteContacts.map(p=>p.id));
-  const list = profiles.filter(p =>
-    (p.display_name || '').toLowerCase().includes(search)
-  );
   $('users').replaceChildren();
-  if(!list.length){
+  if(!profiles.length){
     $('users').innerHTML = '<p class="empty">کاربری با این نام پیدا نشد.</p>';
+    $('loadMoreUsers').classList.add('hidden');
     return;
   }
-  list.forEach(p=>$('users').append(makeContactRow(p,favoriteIds.has(p.id))));
+  profiles.forEach(p=>$('users').append(makeContactRow(p,favoriteIds.has(p.id))));
+  $('loadMoreUsers').classList.toggle('hidden',!userSearchHasMore);
 }
 
 async function loadRecentChats(){
@@ -3158,6 +3164,7 @@ $('recordAudioButton').onclick = startAudioRecording;
 $('sendAudioRecording').onclick = stopAndSendAudioRecording;
 $('cancelAudioRecording').onclick = cancelAudioRecording;
 $('chatAny').onchange = sendChatMedia;
+$('loadMoreUsers').onclick = ()=>loadUsers($('search').value,true);
 $('search').oninput = ()=>{
   clearTimeout(userSearchTimer);
   userSearchTimer = setTimeout(()=>loadUsers(),300);
