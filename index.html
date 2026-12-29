@@ -321,6 +321,7 @@ let currentUser = null;
 let myProfile = null;
 let activePeer = null;
 let messageHistoryLimit = 500;
+let loadingOlderMessages = false;
 let activeGroup = null;
 let groupMemberSelection = new Set();
 let groupAdminSelection = new Set();
@@ -1598,7 +1599,10 @@ async function loadMessages(){
     return;
   }
 
-  $('messages').replaceChildren();
+  const messageBox = $('messages');
+  const previousScrollHeight = messageBox.scrollHeight;
+  const previousScrollTop = messageBox.scrollTop;
+  messageBox.replaceChildren();
 
   const visibleMessages = (data || []).filter(
     item=>!deletedIds.has(String(item.id))
@@ -1791,7 +1795,11 @@ async function loadMessages(){
     $('messages').append(div);
   }
 
-  $('messages').scrollTop = $('messages').scrollHeight;
+  if(loadingOlderMessages){
+    messageBox.scrollTop = previousScrollTop + (messageBox.scrollHeight - previousScrollHeight);
+  }else{
+    messageBox.scrollTop = messageBox.scrollHeight;
+  }
 }
 
 async function enableNotifications(){
@@ -2623,9 +2631,11 @@ $('choosePhoto').onclick = ()=>$('photo').click();
 $('send').onclick = sendMessage;
 $('loadOlderMessages').onclick = ()=>{
   messageHistoryLimit += 500;
+  loadingOlderMessages = true;
   $('loadOlderMessages').disabled = true;
   $('loadOlderMessages').textContent = 'در حال بارگذاری...';
   loadMessages().finally(()=>{
+    loadingOlderMessages = false;
     $('loadOlderMessages').disabled = false;
     $('loadOlderMessages').textContent = 'بارگذاری پیام‌های قدیمی‌تر';
   });
