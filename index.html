@@ -1301,7 +1301,6 @@ async function loadGroupMessages(){
     const isDeleted = deletedForEveryone.has(String(message.id));
     const bubble = document.createElement('div');
     bubble.className = 'msg' + (message.sender_id === currentUser.id ? ' mine' : '');
-    bubble.dataset.searchText=messageSearchText(message.content);
     const sender = document.createElement('small');
     const profile = profileMap.get(message.sender_id);
     sender.textContent = message.sender_id === currentUser.id
@@ -1538,7 +1537,6 @@ async function loadRecentChats(){
 }
 function openChat(peer){
   $('app').classList.add('chat-open');
-  resetMessageSearch();
   stopTypingListener();
   cancelReply();
   cancelEdit();
@@ -2147,17 +2145,6 @@ async function saveReceivedImage(imageUrl,button){
   }
 }
 
-function messageSearchText(value){
-  const content=String(value || '');
-  if(content.startsWith('FILE:')){
-    try{return JSON.parse(content.slice(5)).name || 'فایل';}catch(error){return 'فایل';}
-  }
-  if(/^(IMAGE|VIDEO|AUDIO):/.test(content)) return '';
-  return content.toLocaleLowerCase('fa');
-}
-
-let messageSearchMatches=[];
-let messageSearchIndex=-1;
 async function loadMessages(){
   if(!currentUser || !activePeer) return;
 
@@ -2403,7 +2390,6 @@ async function loadMessages(){
     messageBox.scrollTop = messageBox.scrollHeight;
   }
   await refreshPinnedMessage();
-  updateMessageSearch();
 }
 
 async function enableNotifications(){
@@ -3341,7 +3327,6 @@ document.addEventListener('click',e=>{
 
 $('back').onclick = ()=>{
   $('app').classList.remove('chat-open');
-  resetMessageSearch();
   stopTypingListener();
   activePeer = null;
   activeGroup = null;
