@@ -411,23 +411,38 @@ async function loadRecentChats(){
   if(!currentUser) return;
 
   try{
-    const {data,error} = await db
-      .from('Messages')
-      .select('id,sender_id,receiver_id,content,created_at')
-      .or(
-        `sender_id.eq.${currentUser.id},receiver_id.eq.${currentUser.id}`
-      )
-      .order('created_at',{ascending:false})
-      .limit(100);
+    const pageSize = 500;
+    const allMessages = [];
+    let offset = 0;
 
-    if(error) throw error;
+    while(true){
+      const {data,error} = await db
+        .from('Messages')
+        .select('id,sender_id,receiver_id,content,created_at')
+        .or(
+          `sender_id.eq.${currentUser.id},receiver_id.eq.${currentUser.id}`
+        )
+        .order('created_at',{ascending:false})
+        .range(offset,offset + pageSize - 1);
 
-    await saveReceipts(data || [],'delivered');
+      if(error) throw error;
+
+      const page = data || [];
+
+      if(offset === 0){
+        await saveReceipts(page,'delivered');
+      }
+
+      allMessages.push(...page);
+
+      if(page.length < pageSize) break;
+      offset += pageSize;
+    }
 
     const deletedIds = await getDeletedIds();
     const latest = new Map();
 
-    (data || []).forEach(msg=>{
+    allMessages.forEach(msg=>{
       if(deletedIds.has(String(msg.id))) return;
 
       const peerId = msg.sender_id === currentUser.id
