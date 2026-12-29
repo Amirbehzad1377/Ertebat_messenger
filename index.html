@@ -336,6 +336,7 @@ let privateRefreshTimer = null;
 let groupRefreshTimer = null;
 let groupListRefreshTimer = null;
 const privateMediaUrlCache = new Map();
+const privateMediaUrlPending = new Map();
 let selectedMessage = null;
 let replyingTo = null;
 let editingMessage = null;
@@ -897,7 +898,7 @@ async function loadGroupMessages(){
     db.from('group_messages')
       .select('id,group_id,sender_id,content,created_at,edited_at')
       .eq('group_id',groupId)
-      .order('created_at',{ascending:true})
+      .order('created_at',{ascending:false})
       .limit(500),
     db.from('group_message_deletions')
       .select('group_message_id,user_id,scope')
@@ -911,6 +912,9 @@ async function loadGroupMessages(){
     status('خطا در دریافت وضعیت حذف پیام‌ها: '+deletionError.message);
     return;
   }
+  if(!activeGroup || activeGroup.id !== groupId) return;
+  (data || []).reverse();
+  await warmPrivateMediaUrls(data || []);
   if(!activeGroup || activeGroup.id !== groupId) return;
   const deletedForEveryone = new Set((deletionRows || [])
     .filter(row=>row.scope === 'everyone')
@@ -1516,16 +1520,41 @@ async function createPrivateMediaUrl(value){
   const cached = privateMediaUrlCache.get(cacheKey);
   if(cached && cached.expiresAt > Date.now()) return cached.url;
   if(cached) privateMediaUrlCache.delete(cacheKey);
-  const {data,error} = await db.storage
-    .from(location.bucket)
-    .createSignedUrl(location.path,3600);
-  if(error) throw error;
-  const result = {url:data.signedUrl,expiresAt:Date.now() + 50*60*1000};
-  privateMediaUrlCache.set(cacheKey,result);
-  if(privateMediaUrlCache.size > 200){
-    privateMediaUrlCache.delete(privateMediaUrlCache.keys().next().value);
+  if(privateMediaUrlPending.has(cacheKey)) return privateMediaUrlPending.get(cacheKey);
+  const request = (async()=>{
+    const {data,error} = await db.storage
+      .from(location.bucket)
+      .createSignedUrl(location.path,3600);
+    if(error) throw error;
+    const result = {url:data.signedUrl,expiresAt:Date.now() + 50*60*1000};
+    privateMediaUrlCache.set(cacheKey,result);
+    if(privateMediaUrlCache.size > 200){
+      privateMediaUrlCache.delete(privateMediaUrlCache.keys().next().value);
+    }
+    return result.url;
+  })();
+  privateMediaUrlPending.set(cacheKey,request);
+  try{
+    return await request;
+  }finally{
+    privateMediaUrlPending.delete(cacheKey);
   }
-  return result.url;
+}
+
+async function warmPrivateMediaUrls(messages){
+  const paths = new Set();
+  for(const message of messages || []){
+    const content = String(message.content || '');
+    try{
+      if(content.startsWith('IMAGE:') || content.startsWith('VIDEO:') || content.startsWith('AUDIO:')){
+        paths.add(content.slice(content.indexOf(':')+1));
+      }else if(content.startsWith('FILE:')){
+        const info = JSON.parse(content.slice(5));
+        if(info.path || info.url) paths.add(info.path || info.url);
+      }
+    }catch(error){}
+  }
+  await Promise.all([...paths].map(path=>createPrivateMediaUrl(path).catch(()=>null)));
 }
 
 function openImageViewer(src){
@@ -1608,6 +1637,8 @@ async function loadMessages(){
   const visibleMessages = (data || []).filter(
     item=>!deletedIds.has(String(item.id))
   );
+  await warmPrivateMediaUrls(visibleMessages);
+  if(!currentUser || activePeer?.id !== peerId) return;
   const messageById = new Map(visibleMessages.map(item=>[String(item.id),item]));
   reactionMap = new Map();
   const visibleIds = visibleMessages.map(item=>item.id);
