@@ -97,6 +97,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 
 <div class="panel">
 <h3>گفت‌وگوهای اخیر</h3>
+<input id="searchRecentChats" placeholder="جست‌وجوی گفت‌وگوها...">
 <div id="recentChats">
 <p class="empty">در حال دریافت گفت‌وگوها...</p>
 </div>
@@ -481,6 +482,7 @@ async function loadRecentChats(){
 
       const detail = document.createElement('small');
       const preview = String(msg.content || '');
+      item.dataset.search = ((peer.display_name || 'کاربر ارتباط') + ' ' + preview).toLowerCase();
 
       detail.textContent = preview === 'DELETED_FOR_EVERYONE' ? 'این پیام حذف شده است' :
         preview.startsWith('IMAGE:') ? '📷 عکس' :
@@ -1070,6 +1072,14 @@ $('send').onclick = sendMessage;
 $('attachButton').onclick = ()=>$('chatAny').click();
 $('chatAny').onchange = sendChatMedia;
 $('search').oninput = renderUsers;
+$('searchRecentChats').oninput = ()=>{
+  const query = $('searchRecentChats').value.trim().toLowerCase();
+  [...$('recentChats').children].forEach(item=>{
+    item.classList.toggle('hidden',
+      !!query && !(item.dataset.search || '').includes(query)
+    );
+  });
+};
 $('copyMessage').onclick = copySelectedMessage;
 $('shareMessage').onclick = shareSelectedMessage;
 $('deleteForMe').onclick = deleteMessageForMe;
