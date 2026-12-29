@@ -3732,12 +3732,11 @@ $('back').onclick = ()=>{
   const settingsProfileCard=document.createElement('div');
   settingsProfileCard.className='wa-settings-profile';
   settingsProfileCard.innerHTML='<div class="wa-settings-avatar"></div><div class="wa-settings-profile-copy"><strong></strong><small>پروفایل من</small></div><span class="wa-settings-chevron">‹</span>';
-  const settingsAvatarImage=myAvatarElement ? myAvatarElement.cloneNode(true) : null;
-  if(settingsAvatarImage){
-    settingsAvatarImage.removeAttribute('id');
-    settingsAvatarImage.alt='عکس پروفایل';
-    settingsProfileCard.querySelector('.wa-settings-avatar').append(settingsAvatarImage);
-  }
+  const settingsAvatarImage=document.createElement('img');
+  settingsAvatarImage.className='avatar';
+  settingsAvatarImage.alt='عکس پروفایل';
+  settingsAvatarImage.src=myAvatarElement?.getAttribute('src') || '';
+  settingsProfileCard.querySelector('.wa-settings-avatar').append(settingsAvatarImage);
   settingsProfileCard.querySelector('.wa-settings-profile-copy strong').textContent=$('myName')?.textContent || 'کاربر ارتباط';
   settingsView.prepend(settingsProfileCard);
   const syncSettingsProfile=()=>{
