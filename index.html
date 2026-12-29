@@ -322,6 +322,14 @@ body>header p{font-size:11px}
 }
 
 
+#chatsView #users .useritem{min-height:88px;padding:12px 14px;border-radius:14px}
+#chatsView #users .useritem img{width:58px;height:58px;flex:0 0 58px;object-fit:cover;border-radius:12px}
+#chatsView #users .user-info{display:flex;flex-direction:column;justify-content:center;gap:4px}
+#settingsView .profile-edit-menu{display:block}
+#settingsView .panel{margin-bottom:12px}
+#settingsView #search{margin:8px 0 0}
+#settingsView #profileEditMenu{max-width:none}
+
 /* Icon-only search and send controls in conversations */
 #chatView .message-search{
   position:relative;
@@ -3496,20 +3504,23 @@ $('back').onclick = ()=>{
     views.append(view);
     return view;
   };
-  makeView('chatsView','کاربران',[contactsPanel]);
-  makeView('groupsView','گروه‌ها',[groupPanel]);
-  makeView('contactsView','مخاطبین',[recentPanel,favoritePanel]);
   const userSearch=$('search');
   userSearch.placeholder='جست‌وجوی کاربران...';
-  contactsPanel.prepend(userSearch);
+  const settingsSearchPanel=document.createElement('div');
+  settingsSearchPanel.className='panel';
+  settingsSearchPanel.innerHTML='<h3>جست‌وجوی کاربران</h3>';
+  settingsSearchPanel.append(userSearch);
+  makeView('chatsView','کاربران',[contactsPanel]);
+  const settingsView=makeView('settingsView','تنظیمات',[settingsSearchPanel,profileEditMenu,recentPanel,groupPanel,favoritePanel]);
+  profileEditMenu.classList.remove('hidden');
+  profileEditMenu.style.position='static';
+  profileEditMenu.style.width='100%';
   makeView('chatView','گفت‌وگو',[chatPanel]);
 
   const nav=document.createElement('nav');
-  nav.className='app-nav'; nav.id='appBottomNav'; nav.setAttribute('aria-label','بخش‌های برنامه');
+  nav.className='app-nav'; nav.id='appBottomNav'; nav.setAttribute('aria-label','تنظیمات برنامه');
   const navItems=[
-    ['chats','کاربران','<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.5 9.5 0 0 1-4-.9L3 20l1.2-4A8.3 8.3 0 1 1 21 11.5Z"/><path d="M8 11h8M8 14h5"/>'],
-    ['groups','گروه‌ها','<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'],
-    ['contacts','مخاطبین','<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M18 8v6M15 11h6"/>']
+    ['settings','تنظیمات','<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z"/>']
   ];
   navItems.forEach(([key,label,path])=>{
     const button=document.createElement('button');
@@ -3522,7 +3533,7 @@ $('back').onclick = ()=>{
   app.prepend(shell);
 
   let lastListView='chats';
-  const titles={chats:'کاربران',groups:'گروه‌ها',contacts:'مخاطبین',profile:'پروفایل',chat:'گفت‌وگو'};
+  const titles={chats:'کاربران',settings:'تنظیمات',chat:'گفت‌وگو'};
   window.setAppView=setAppView;
   function setAppView(key){
     if(key!=='chat') lastListView=key;
