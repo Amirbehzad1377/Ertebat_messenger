@@ -33,6 +33,11 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .useritem strong{display:block;color:white}
 .useritem small{display:block;color:#b9c5cf;margin-top:5px}
 #messages{height:310px;overflow:auto;background:#101820;border-radius:12px;padding:10px}
+.message-search{display:flex;align-items:center;gap:6px;margin:7px 0}
+.message-search input{flex:1;min-width:0;margin:0}
+.message-search button{width:auto;margin:0;padding:10px 12px}
+.msg.search-match{outline:2px solid #d6ad50;outline-offset:2px}
+.msg.search-current{outline:3px solid #65c7ff;outline-offset:2px}
 .msg{max-width:85%;padding:10px;margin:8px 0;border-radius:12px;overflow-wrap:anywhere;background:#405263}
 .msg.mine{margin-right:auto;background:#9c7935;color:white}
 .msg small{display:block;font-size:10px;color:#ddd;margin-top:7px}
@@ -205,6 +210,12 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </div>
 <div id="chatArea" class="hidden">
 <div id="typingStatus" class="hidden" style="color:#e5bd63;font-size:12px;padding:5px 8px">در حال نوشتن...</div>
+<div class="message-search">
+<input id="messageSearchInput" type="search" placeholder="جست‌وجو در پیام‌های بارگذاری‌شده...">
+<span id="messageSearchCount" style="white-space:nowrap;color:#e5bd63;font-size:12px">۰ نتیجه</span>
+<button id="messageSearchPrev" class="secondary" type="button" aria-label="نتیجه قبلی">↑</button>
+<button id="messageSearchNext" class="secondary" type="button" aria-label="نتیجه بعدی">↓</button>
+</div>
 <button id="loadOlderMessages" class="secondary hidden" type="button">بارگذاری پیام‌های قدیمی‌تر</button>
 <div id="messages"></div>
 <div id="messageMenu" class="message-menu hidden">
@@ -941,6 +952,7 @@ async function loadGroups(){
 }
 
 function openGroup(group){
+  resetMessageSearch();
   stopTypingListener();
   cancelReply();
   cancelEdit();
@@ -1005,6 +1017,7 @@ async function loadGroupMessages(){
     const isDeleted = deletedForEveryone.has(String(message.id));
     const bubble = document.createElement('div');
     bubble.className = 'msg' + (message.sender_id === currentUser.id ? ' mine' : '');
+    bubble.dataset.searchText=messageSearchText(message.content);
     const sender = document.createElement('small');
     const profile = profileMap.get(message.sender_id);
     sender.textContent = message.sender_id === currentUser.id
@@ -1092,6 +1105,7 @@ async function loadGroupMessages(){
     messageFragment.append(bubble);
   }
   box.append(messageFragment);
+  updateMessageSearch();
   box.scrollTop = box.scrollHeight;
 }
 
@@ -1220,6 +1234,7 @@ async function loadRecentChats(){
 }
 
 function openChat(peer){
+  resetMessageSearch();
   stopTypingListener();
   cancelReply();
   cancelEdit();
@@ -1686,6 +1701,56 @@ async function saveReceivedImage(imageUrl,button){
   }
 }
 
+function messageSearchText(value){
+  const content=String(value || '');
+  if(content.startsWith('FILE:')){
+    try{return JSON.parse(content.slice(5)).name || 'فایل';}catch(error){return 'فایل';}
+  }
+  if(/^(IMAGE|VIDEO|AUDIO):/.test(content)) return '';
+  return content.toLocaleLowerCase('fa');
+}
+
+let messageSearchMatches=[];
+let messageSearchIndex=-1;
+function updateMessageSearch(){
+  const input=$('messageSearchInput');
+  if(!input) return;
+  const query=input.value.trim().toLocaleLowerCase('fa');
+  const box=$('messages');
+  [...box.children].forEach(node=>{
+    node.classList.remove('search-match','search-current');
+  });
+  messageSearchMatches=query
+    ? [...box.children].filter(node=>(node.dataset.searchText || '').includes(query))
+    : [];
+  messageSearchIndex=messageSearchMatches.length ? 0 : -1;
+  messageSearchMatches.forEach(node=>node.classList.add('search-match'));
+  if(messageSearchIndex>=0){
+    const current=messageSearchMatches[messageSearchIndex];
+    current.classList.add('search-current');
+    current.scrollIntoView({behavior:'smooth',block:'center'});
+  }
+  $('messageSearchCount').textContent=messageSearchMatches.length
+    ? (messageSearchIndex+1)+' از '+messageSearchMatches.length+' نتیجه'
+    : (query ? '۰ نتیجه' : '۰ نتیجه');
+}
+function moveMessageSearch(direction){
+  if(!messageSearchMatches.length) return;
+  messageSearchMatches[messageSearchIndex]?.classList.remove('search-current');
+  messageSearchIndex=(messageSearchIndex+direction+messageSearchMatches.length)%messageSearchMatches.length;
+  const current=messageSearchMatches[messageSearchIndex];
+  current.classList.add('search-current');
+  current.scrollIntoView({behavior:'smooth',block:'center'});
+  $('messageSearchCount').textContent=(messageSearchIndex+1)+' از '+messageSearchMatches.length+' نتیجه';
+}
+function resetMessageSearch(){
+  if(!$('messageSearchInput')) return;
+  $('messageSearchInput').value='';
+  messageSearchMatches=[];
+  messageSearchIndex=-1;
+  $('messageSearchCount').textContent='۰ نتیجه';
+}
+
 async function loadMessages(){
   if(!currentUser || !activePeer) return;
 
@@ -1786,6 +1851,7 @@ async function loadMessages(){
 
     div.className = 'msg' +
       (item.sender_id === myId ? ' mine' : '');
+    div.dataset.searchText=messageSearchText(item.content);
 
     const content = document.createElement('div');
     const messageContent = String(item.content || '');
@@ -1924,6 +1990,7 @@ async function loadMessages(){
     messageFragment.append(div);
   }
   messageBox.append(messageFragment);
+  updateMessageSearch();
 
   if(loadingOlderMessages){
     messageBox.scrollTop = previousScrollTop + (messageBox.scrollHeight - previousScrollHeight);
@@ -2769,6 +2836,9 @@ if('Notification' in window && Notification.permission === 'granted'){
 }
 $('choosePhoto').onclick = ()=>$('photo').click();
 $('send').onclick = sendMessage;
+$('messageSearchInput').oninput = updateMessageSearch;
+$('messageSearchPrev').onclick = ()=>moveMessageSearch(-1);
+$('messageSearchNext').onclick = ()=>moveMessageSearch(1);
 $('loadOlderMessages').onclick = ()=>{
   messageHistoryLimit += 500;
   loadingOlderMessages = true;
@@ -2832,6 +2902,7 @@ document.addEventListener('click',e=>{
 });
 
 $('back').onclick = ()=>{
+  resetMessageSearch();
   stopTypingListener();
   activePeer = null;
   activeGroup = null;
