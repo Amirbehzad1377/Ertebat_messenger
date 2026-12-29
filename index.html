@@ -85,6 +85,15 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .audio-recorder-bar .audio-cancel{background:#963e3e;color:#fff}
 .media-video{display:block;max-width:100%;max-height:280px;border-radius:10px;margin-top:5px}
 .file-link{display:inline-block;color:#fff;background:#405263;padding:10px;border-radius:8px;text-decoration:underline;overflow-wrap:anywhere}
+.group-member-option{display:flex;align-items:center;gap:10px;padding:10px;border-bottom:1px solid #405263;color:#fff}
+.group-member-option input{width:20px;min-width:20px;margin:0;accent-color:#d6ad50}
+.group-member-option span{flex:1}
+.group-badge{width:45px;height:45px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#405263;font-size:23px}
+.group-row{display:flex;align-items:center;gap:12px;padding:10px;border-bottom:1px solid #405263;cursor:pointer}
+.group-row:last-child{border:0}
+.group-row-info{flex:1;min-width:0}
+.group-row-info strong,.group-row-info small{display:block}
+.group-row-info small{color:#b9c5cf;margin-top:5px}
 .empty{text-align:center;color:#b9c5cf;padding:20px}
 
 .call-actions{display:flex;gap:6px;align-items:center;margin-right:auto}
@@ -154,6 +163,14 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <div id="recentChats">
 <p class="empty">در حال دریافت گفت‌وگوها...</p>
 </div>
+</div>
+
+<div class="panel">
+<div class="topline">
+<h3>گروه‌های من</h3>
+<button id="createGroupButton" class="contact-action secondary" type="button">＋ ساخت گروه</button>
+</div>
+<div id="groupsList"><p class="empty">در حال دریافت گروه‌ها...</p></div>
 </div>
 
 <div class="panel">
@@ -227,6 +244,17 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </div>
 </div>
 
+<div id="groupCreateOverlay" class="forward-overlay hidden" role="dialog" aria-modal="true" aria-label="ساخت گروه جدید">
+<div class="forward-card">
+<h3>ساخت گروه جدید</h3>
+<input id="groupNameInput" maxlength="60" placeholder="نام گروه">
+<input id="groupMemberSearch" type="search" placeholder="جست‌وجوی اعضا...">
+<div id="groupMemberList" class="forward-list"></div>
+<button id="saveGroupButton" type="button">ساخت گروه</button>
+<button id="cancelGroupCreate" class="forward-cancel" type="button">انصراف</button>
+</div>
+</div>
+
 <div id="forwardOverlay" class="forward-overlay hidden" role="dialog" aria-modal="true" aria-label="ارسال پیام به مخاطب">
   <div class="forward-card">
     <h3>ارسال پیام به مخاطب</h3>
@@ -280,6 +308,8 @@ const $ = id => document.getElementById(id);
 let currentUser = null;
 let myProfile = null;
 let activePeer = null;
+let activeGroup = null;
+let groupMemberSelection = new Set();
 let profiles = [];
 let favoriteContacts = [];
 let channel = null;
@@ -333,6 +363,7 @@ function showApp(user){
   loadProfile();
   loadUsers();
   loadRecentChats();
+  loadGroups();
   listenMessages();
   watchCallInvitations();
 }
@@ -344,6 +375,7 @@ function showLogin(){
   if(presenceTimer){ clearInterval(presenceTimer); presenceTimer=null; }
   currentUser = null;
   activePeer = null;
+  activeGroup = null;
 
   $('app').classList.add('hidden');
   $('auth').classList.remove('hidden');
@@ -593,6 +625,176 @@ async function toggleFavoriteContact(profile,isFavorite){
   await loadFavoriteContacts();
 }
 
+
+function renderGroupMemberChoices(){
+  const query = $('groupMemberSearch').value.trim().toLowerCase();
+  const list = $('groupMemberList');
+  list.replaceChildren();
+  const matches = profiles.filter(profile =>
+    profile.id !== currentUser.id &&
+    (profile.display_name || 'کاربر ارتباط').toLowerCase().includes(query)
+  );
+  if(!matches.length){
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'کاربری برای افزودن پیدا نشد.';
+    list.append(empty);
+    return;
+  }
+  matches.forEach(profile=>{
+    const label = document.createElement('label');
+    label.className = 'group-member-option';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.value = profile.id;
+    checkbox.checked = groupMemberSelection.has(profile.id);
+    checkbox.addEventListener('change',()=>{
+      if(checkbox.checked) groupMemberSelection.add(profile.id);
+      else groupMemberSelection.delete(profile.id);
+    });
+    const name = document.createElement('span');
+    name.textContent = profile.display_name || 'کاربر ارتباط';
+    label.append(checkbox,name);
+    list.append(label);
+  });
+}
+
+function openGroupCreator(){
+  if(!profiles.length){
+    status('فهرست کاربران هنوز بارگذاری نشده است؛ کمی صبر کنید و دوباره تلاش کنید.');
+    return;
+  }
+  groupMemberSelection = new Set();
+  $('groupNameInput').value = '';
+  $('groupMemberSearch').value = '';
+  renderGroupMemberChoices();
+  $('groupCreateOverlay').classList.remove('hidden');
+  $('groupNameInput').focus();
+}
+
+function closeGroupCreator(){
+  $('groupCreateOverlay').classList.add('hidden');
+  groupMemberSelection = new Set();
+}
+
+async function createGroup(){
+  const name = $('groupNameInput').value.trim();
+  if(name.length < 2 || name.length > 60){
+    status('نام گروه باید بین ۲ تا ۶۰ حرف باشد.');
+    return;
+  }
+  const memberIds = [...new Set([currentUser.id,...groupMemberSelection])];
+  $('saveGroupButton').disabled = true;
+  status('در حال ساخت گروه...');
+  try{
+    const {data,error} = await db.from('groups').insert({
+      name,
+      created_by:currentUser.id,
+      member_ids:memberIds
+    }).select('id,name,created_by,member_ids,created_at').single();
+    if(error) throw error;
+    closeGroupCreator();
+    await loadGroups();
+    status('گروه ساخته شد.');
+    openGroup(data);
+  }catch(error){
+    status('ساخت گروه ناموفق بود: '+error.message);
+  }finally{
+    $('saveGroupButton').disabled = false;
+  }
+}
+
+async function loadGroups(){
+  if(!currentUser) return;
+  const {data,error} = await db.from('groups')
+    .select('id,name,created_by,member_ids,created_at')
+    .contains('member_ids',[currentUser.id])
+    .order('created_at',{ascending:false});
+  if(error){
+    status('خطا در دریافت گروه‌ها: '+error.message);
+    return;
+  }
+  const list = $('groupsList');
+  list.replaceChildren();
+  if(!data?.length){
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'هنوز عضو هیچ گروهی نیستید.';
+    list.append(empty);
+    return;
+  }
+  data.forEach(group=>{
+    const row = document.createElement('div');
+    row.className = 'group-row';
+    const badge = document.createElement('div');
+    badge.className = 'group-badge';
+    badge.textContent = '👥';
+    const info = document.createElement('div');
+    info.className = 'group-row-info';
+    const title = document.createElement('strong');
+    title.textContent = group.name;
+    const detail = document.createElement('small');
+    detail.textContent = (group.member_ids?.length || 1) + ' عضو';
+    info.append(title,detail);
+    row.append(badge,info);
+    row.addEventListener('click',()=>openGroup(group));
+    list.append(row);
+  });
+}
+
+function openGroup(group){
+  stopTypingListener();
+  cancelReply();
+  cancelEdit();
+  activePeer = null;
+  activeGroup = group;
+  $('callActions').classList.add('hidden');
+  $('chatTitle').textContent = group.name || 'گروه';
+  $('conversation').classList.add('hidden');
+  $('chatArea').classList.remove('hidden');
+  $('back').classList.remove('hidden');
+  $('attachButton').disabled = true;
+  $('recordAudioButton').disabled = true;
+  $('attachButton').title = 'ارسال فایل در گروه در مرحله بعد اضافه می‌شود';
+  $('recordAudioButton').title = 'پیام صوتی گروهی در مرحله بعد اضافه می‌شود';
+  $('message').placeholder = 'پیام خود را در گروه بنویسید...';
+  loadGroupMessages();
+}
+
+async function loadGroupMessages(){
+  if(!currentUser || !activeGroup) return;
+  const groupId = activeGroup.id;
+  const {data,error} = await db.from('group_messages')
+    .select('id,group_id,sender_id,content,created_at')
+    .eq('group_id',groupId)
+    .order('created_at',{ascending:true})
+    .limit(500);
+  if(error){
+    status('خطا در دریافت پیام‌های گروه: '+error.message);
+    return;
+  }
+  if(!activeGroup || activeGroup.id !== groupId) return;
+  const box = $('messages');
+  box.replaceChildren();
+  const profileMap = new Map(profiles.map(profile=>[profile.id,profile]));
+  (data || []).forEach(message=>{
+    const bubble = document.createElement('div');
+    bubble.className = 'msg' + (message.sender_id === currentUser.id ? ' mine' : '');
+    const sender = document.createElement('small');
+    const profile = profileMap.get(message.sender_id);
+    sender.textContent = message.sender_id === currentUser.id
+      ? (myProfile?.display_name || 'شما')
+      : (profile?.display_name || 'عضو گروه');
+    const body = document.createElement('div');
+    body.textContent = message.content;
+    const time = document.createElement('small');
+    time.textContent = new Date(message.created_at).toLocaleString('fa-IR');
+    bubble.append(sender,body,time);
+    box.append(bubble);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
 function renderUsers(){
   const search = $('search').value.trim().toLowerCase();
   const favoriteIds = new Set(favoriteContacts.map(p=>p.id));
@@ -712,7 +914,13 @@ function openChat(peer){
   stopTypingListener();
   cancelReply();
   cancelEdit();
+  activeGroup = null;
   activePeer = peer;
+  $('attachButton').disabled = false;
+  $('recordAudioButton').disabled = false;
+  $('attachButton').title = 'افزودن رسانه';
+  $('recordAudioButton').title = 'ضبط پیام صوتی';
+  $('message').placeholder = 'پیام خود را بنویسید...';
   $('callActions').classList.remove('hidden');
   startTypingListener(peer);
 
@@ -1396,6 +1604,18 @@ function listenMessages(){
         if(activePeer) loadMessages();
       }
     )
+    .on('postgres_changes',
+      {event:'INSERT',schema:'public',table:'group_messages'},
+      (payload)=>{
+        if(activeGroup && payload.new.group_id === activeGroup.id) loadGroupMessages();
+      }
+    )
+    .on('postgres_changes',
+      {event:'*',schema:'public',table:'groups'},
+      ()=>{
+        loadGroups();
+      }
+    )
     .subscribe();
 }
 
@@ -1923,14 +2143,31 @@ function cancelAudioRecording(){
 }
 
 async function sendMessage(){
-  if(!activePeer){
-    status('ابتدا یک مخاطب انتخاب کنید.');
+  if(!activePeer && !activeGroup){
+    status('ابتدا یک مخاطب یا گروه انتخاب کنید.');
     return;
   }
 
   const content = $('message').value.trim();
 
   if(!content) return;
+
+  if(activeGroup){
+    const groupId = activeGroup.id;
+    const {error} = await db.from('group_messages').insert({
+      group_id:groupId,
+      sender_id:currentUser.id,
+      content
+    });
+    if(error){
+      status('ارسال پیام گروهی ناموفق بود: '+error.message);
+      return;
+    }
+    $('message').value = '';
+    status('پیام گروهی ارسال شد.');
+    await loadGroupMessages();
+    return;
+  }
 
   if(editingMessage){
     const target = {...editingMessage};
@@ -2031,6 +2268,13 @@ document.addEventListener('keydown',e=>{
 });
 
 $('saveProfile').onclick = saveProfile;
+$('createGroupButton').onclick = openGroupCreator;
+$('saveGroupButton').onclick = createGroup;
+$('cancelGroupCreate').onclick = closeGroupCreator;
+$('groupMemberSearch').oninput = renderGroupMemberChoices;
+$('groupCreateOverlay').addEventListener('click',e=>{
+  if(e.target === $('groupCreateOverlay')) closeGroupCreator();
+});
 bindCallButtons();
 $('enableNotifications').onclick = enableNotifications;
 if('Notification' in window && Notification.permission === 'granted'){
@@ -2087,6 +2331,10 @@ document.addEventListener('click',e=>{
 $('back').onclick = ()=>{
   stopTypingListener();
   activePeer = null;
+  activeGroup = null;
+  $('attachButton').disabled = false;
+  $('recordAudioButton').disabled = false;
+  $('message').placeholder = 'پیام خود را بنویسید...';
   $('callActions').classList.add('hidden');
 
   $('chatArea').classList.add('hidden');
