@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#203d55"/><stop offset="1" stop-color="#09141f"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0b8"/><stop offset=".42" stop-color="#e4bd62"/><stop offset="1" stop-color="#a87525"/></linearGradient>
+ <linearGradient id="ocean" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#59b9e8"/><stop offset="1" stop-color="#17618e"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<rect x="13" y="13" width="486" height="486" rx="101" fill="none" stroke="#d6ad50" stroke-opacity=".38" stroke-width="5"/>
+<circle cx="256" cy="220" r="151" fill="#07121c" opacity=".45" filter="url(#shadow)"/>
+<circle cx="256" cy="213" r="145" fill="url(#ocean)" stroke="url(#gold)" stroke-width="13"/>
+<path d="M111 213h290M132 153h248M132 273h248" fill="none" stroke="#bce9ff" stroke-opacity=".58" stroke-width="5"/>
+<ellipse cx="256" cy="213" rx="66" ry="145" fill="none" stroke="#bce9ff" stroke-opacity=".65" stroke-width="6"/>
+<path d="M256 68c-39 39-58 87-58 145s19 106 58 145M256 68c39 39 58 87 58 145s-19 106-58 145" fill="none" stroke="#bce9ff" stroke-opacity=".42" stroke-width="5"/>
+<!-- three connected people above the handshake -->
+<g fill="url(#gold)" stroke="#8e6424" stroke-width="2">
+ <circle cx="204" cy="116" r="13"/><circle cx="256" cy="101" r="15"/><circle cx="308" cy="116" r="13"/>
+ <path d="M180 151c2-20 11-29 24-29s22 9 24 29z"/>
+ <path d="M226 145c2-23 13-34 30-34s28 11 30 34z"/>
+ <path d="M284 151c2-20 11-29 24-29s22 9 24 29z"/>
+</g>
+<!-- handshake in foreground -->
+<g stroke="url(#gold)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M116 257l61-35c13-8 27-9 40-3l36 17 27-13c15-7 29-5 41 5l75 46-45 54-57-30-32 26c-13 11-31 10-43-1l-57-48-25 16z" fill="#132b3b"/>
+ <path d="M202 251l48 35c10 8 24 8 34 0l24-19" fill="none"/>
+ <path d="M178 276l48 39c10 8 24 8 34 0l9-8" fill="none"/>
+ <path d="M157 296l42 34c10 8 24 8 34 0l7-6" fill="none"/>
+ <path d="M330 260l-31 25" fill="none"/>
+</g>
+<path d="M145 348h222" stroke="#d6ad50" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/>
+<text x="256" y="424" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Tahoma,Arial,sans-serif" font-size="54" font-weight="bold" fill="url(#gold)" stroke="#7f591f" stroke-width="1.5" paint-order="stroke">ارتباط</text>
+<path d="M174 448h164" stroke="url(#gold)" stroke-width="3" stroke-linecap="round"/>
+</svg>
