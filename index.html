@@ -769,20 +769,37 @@ function openGroup(group){
 async function loadGroupMessages(){
   if(!currentUser || !activeGroup) return;
   const groupId = activeGroup.id;
-  const {data,error} = await db.from('group_messages')
-    .select('id,group_id,sender_id,content,created_at')
-    .eq('group_id',groupId)
-    .order('created_at',{ascending:true})
-    .limit(500);
+  const [{data,error},{data:deletionRows,error:deletionError}] = await Promise.all([
+    db.from('group_messages')
+      .select('id,group_id,sender_id,content,created_at,edited_at')
+      .eq('group_id',groupId)
+      .order('created_at',{ascending:true})
+      .limit(500),
+    db.from('group_message_deletions')
+      .select('group_message_id,user_id,scope')
+      .eq('group_id',groupId)
+  ]);
   if(error){
     status('خطا در دریافت پیام‌های گروه: '+error.message);
     return;
   }
+  if(deletionError){
+    status('خطا در دریافت وضعیت حذف پیام‌ها: '+deletionError.message);
+    return;
+  }
   if(!activeGroup || activeGroup.id !== groupId) return;
+  const deletedForEveryone = new Set((deletionRows || [])
+    .filter(row=>row.scope === 'everyone')
+    .map(row=>String(row.group_message_id)));
+  const hiddenForMe = new Set((deletionRows || [])
+    .filter(row=>row.scope === 'me' && row.user_id === currentUser.id)
+    .map(row=>String(row.group_message_id)));
   const box = $('messages');
   box.replaceChildren();
   const profileMap = new Map(profiles.map(profile=>[profile.id,profile]));
   for(const message of (data || [])){
+    if(hiddenForMe.has(String(message.id))) continue;
+    const isDeleted = deletedForEveryone.has(String(message.id));
     const bubble = document.createElement('div');
     bubble.className = 'msg' + (message.sender_id === currentUser.id ? ' mine' : '');
     const sender = document.createElement('small');
@@ -792,7 +809,11 @@ async function loadGroupMessages(){
       : (profile?.display_name || 'عضو گروه');
     const body = document.createElement('div');
     const messageContent = String(message.content || '');
-    if(messageContent.startsWith('IMAGE:')){
+    if(isDeleted){
+      body.textContent = 'این پیام برای همه حذف شده است';
+      body.style.fontStyle = 'italic';
+      body.style.opacity = '0.75';
+    }else if(messageContent.startsWith('IMAGE:')){
       try{
         const img = document.createElement('img');
         img.className = 'chat-image';
@@ -845,8 +866,24 @@ async function loadGroupMessages(){
       body.textContent = messageContent;
     }
     const time = document.createElement('small');
-    time.textContent = new Date(message.created_at).toLocaleString('fa-IR');
+    time.textContent = new Date(message.created_at).toLocaleString('fa-IR') +
+      (message.edited_at ? ' · ویرایش‌شده' : '');
     bubble.append(sender,body,time);
+    bubble.addEventListener('contextmenu',e=>{
+      e.preventDefault();
+      showMessageMenu({...message,is_group:true,is_deleted:isDeleted},e.clientX,e.clientY);
+    });
+    bubble.addEventListener('pointerdown',e=>{
+      if(e.pointerType === 'mouse') return;
+      clearTimeout(longPressTimer);
+      const x=e.clientX, y=e.clientY;
+      longPressTimer=setTimeout(()=>{
+        showMessageMenu({...message,is_group:true,is_deleted:isDeleted},x,y);
+      },550);
+    });
+    ['pointerup','pointerleave','pointercancel'].forEach(eventName=>{
+      bubble.addEventListener(eventName,()=>clearTimeout(longPressTimer));
+    });
     box.append(bubble);
   }
   box.scrollTop = box.scrollHeight;
@@ -1180,7 +1217,8 @@ function startEditSelected(){
   if(!selectedMessage || selectedMessage.sender_id !== currentUser.id) return;
   const message = {...selectedMessage};
   if(!message.content || message.content === 'DELETED_FOR_EVERYONE' ||
-     /^(IMAGE:|VIDEO:|FILE:)/.test(message.content)) return;
+     /^(IMAGE:|VIDEO:|AUDIO:|FILE:)/.test(message.content) ||
+     (message.is_group && message.is_deleted)) return;
   hideMessageMenu();
   cancelReply();
   editingMessage = message;
@@ -1202,11 +1240,18 @@ function cancelEdit(){
 
 function showMessageMenu(message,x,y){
   selectedMessage = message;
-  $('deleteForEveryone').classList.toggle('hidden',message.sender_id !== currentUser.id);
+  const isGroupMessage = !!message.is_group;
+  const canDeleteForEveryone = isGroupMessage
+    ? (message.sender_id === currentUser.id || activeGroup?.created_by === currentUser.id)
+    : message.sender_id === currentUser.id;
+  $('deleteForEveryone').classList.toggle('hidden',!canDeleteForEveryone || !!message.is_deleted);
   const isPlainOwnText = message.sender_id === currentUser.id &&
     !!message.content && message.content !== 'DELETED_FOR_EVERYONE' &&
-    !/^(IMAGE:|VIDEO:|FILE:)/.test(message.content);
+    !/^(IMAGE:|VIDEO:|AUDIO:|FILE:)/.test(message.content) &&
+    !message.is_deleted;
   $('editMessage').classList.toggle('hidden',!isPlainOwnText);
+  ['replyMessage','openReactionPicker','forwardMessage','copyMessage','shareMessage']
+    .forEach(id=>$(id).classList.toggle('hidden',isGroupMessage));
   const menu = $('messageMenu');
   menu.classList.remove('hidden');
   const left = Math.max(8,Math.min(x,window.innerWidth-menu.offsetWidth-8));
@@ -1217,11 +1262,23 @@ function showMessageMenu(message,x,y){
 
 async function deleteMessageForMe(){
   if(!selectedMessage) return;
-  const messageId = selectedMessage.id;
+  const message = {...selectedMessage};
   hideMessageMenu();
   if(!confirm('این پیام فقط برای شما حذف شود؟')) return;
+  if(message.is_group){
+    const {error} = await db.from('group_message_deletions').upsert({
+      group_message_id:message.id,
+      group_id:message.group_id,
+      user_id:currentUser.id,
+      scope:'me'
+    },{onConflict:'group_message_id,user_id,scope',ignoreDuplicates:true});
+    if(error){ status('خطا در حذف پیام: '+error.message); return; }
+    status('پیام فقط برای شما حذف شد.');
+    await loadGroupMessages();
+    return;
+  }
   const {error} = await db.from('message_deletions').insert({
-    message_id:messageId,
+    message_id:message.id,
     user_id:currentUser.id
   });
   if(error){
@@ -1235,17 +1292,32 @@ async function deleteMessageForMe(){
 
 async function deleteMessageForEveryone(){
   if(!selectedMessage) return;
-  const messageId = selectedMessage.id;
-  if(selectedMessage.sender_id !== currentUser.id){
-    status('فقط فرستنده پیام می‌تواند آن را برای همه حذف کند.');
+  const message = {...selectedMessage};
+  const canDelete = message.is_group
+    ? (message.sender_id === currentUser.id || activeGroup?.created_by === currentUser.id)
+    : message.sender_id === currentUser.id;
+  if(!canDelete){
+    status('فقط فرستنده یا مدیر گروه می‌تواند پیام را برای همه حذف کند.');
     hideMessageMenu();
     return;
   }
   hideMessageMenu();
-  if(!confirm('پیام برای همه کاربران حذف شود؟ این کار قابل بازگشت نیست.')) return;
+  if(!confirm('پیام برای همه اعضای گروه حذف شود؟ این کار قابل بازگشت نیست.')) return;
+  if(message.is_group){
+    const {error} = await db.from('group_message_deletions').upsert({
+      group_message_id:message.id,
+      group_id:message.group_id,
+      user_id:currentUser.id,
+      scope:'everyone'
+    },{onConflict:'group_message_id,user_id,scope',ignoreDuplicates:true});
+    if(error){ status('حذف پیام برای همه انجام نشد: '+error.message); return; }
+    status('پیام برای همه اعضای گروه حذف شد.');
+    await loadGroupMessages();
+    return;
+  }
   const {error} = await db.from('Messages')
     .update({content:'DELETED_FOR_EVERYONE'})
-    .eq('id',messageId)
+    .eq('id',message.id)
     .eq('sender_id',currentUser.id);
   if(error){
     status('حذف برای همه انجام نشد. احتمالاً مجوز به‌روزرسانی جدول Messages در Supabase نیاز به تنظیم دارد: '+error.message);
@@ -1662,7 +1734,13 @@ function listenMessages(){
       }
     )
     .on('postgres_changes',
-      {event:'INSERT',schema:'public',table:'group_messages'},
+      {event:'*',schema:'public',table:'group_messages'},
+      (payload)=>{
+        if(activeGroup && (payload.new?.group_id === activeGroup.id || payload.old?.group_id === activeGroup.id)) loadGroupMessages();
+      }
+    )
+    .on('postgres_changes',
+      {event:'INSERT',schema:'public',table:'group_message_deletions'},
       (payload)=>{
         if(activeGroup && payload.new.group_id === activeGroup.id) loadGroupMessages();
       }
@@ -2241,6 +2319,32 @@ async function sendMessage(){
   if(!content) return;
 
   if(activeGroup){
+    if(editingMessage){
+      const target = {...editingMessage};
+      if(!target.is_group || target.sender_id !== currentUser.id ||
+         /^(IMAGE:|VIDEO:|AUDIO:|FILE:)/.test(target.content || '')){
+        status('فقط پیام متنی خودتان قابل ویرایش است.');
+        cancelEdit();
+        $('message').value = '';
+        return;
+      }
+      const {data,error} = await db.from('group_messages')
+        .update({content,edited_at:new Date().toISOString()})
+        .eq('id',target.id)
+        .eq('group_id',activeGroup.id)
+        .eq('sender_id',currentUser.id)
+        .select('id')
+        .maybeSingle();
+      if(error || !data){
+        status('ویرایش پیام گروهی انجام نشد: '+(error?.message || 'پیام پیدا نشد یا اجازه ویرایش ندارید.'));
+        return;
+      }
+      $('message').value = '';
+      cancelEdit();
+      status('پیام گروهی ویرایش شد.');
+      await loadGroupMessages();
+      return;
+    }
     const groupId = activeGroup.id;
     const {error} = await db.from('group_messages').insert({
       group_id:groupId,
