@@ -680,6 +680,39 @@ async function createPrivateMediaUrl(value){
   return data.signedUrl;
 }
 
+async function saveReceivedImage(imageUrl,button){
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = 'در حال آماده‌سازی...';
+  try{
+    const response = await fetch(imageUrl);
+    if(!response.ok) throw new Error('دریافت عکس ناموفق بود.');
+    const blob = await response.blob();
+    const file = new File([blob],'ertebat-photo-'+Date.now()+'.'+
+      ((blob.type.split('/')[1] || 'jpg').replace('jpeg','jpg')),
+      {type:blob.type || 'image/jpeg'});
+    if(navigator.canShare && navigator.canShare({files:[file]}) && navigator.share){
+      await navigator.share({files:[file],title:'ذخیره عکس دریافتی'});
+      status('عکس برای ذخیره یا ارسال به برنامه گالری آماده شد.');
+    }else{
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = file.name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
+      status('عکس دانلود شد؛ آن را در پوشه Downloads یا گالری پیدا کن.');
+    }
+  }catch(error){
+    if(error.name !== 'AbortError') status('ذخیره عکس انجام نشد: '+error.message);
+  }finally{
+    button.disabled = false;
+    button.textContent = originalText;
+  }
+}
+
 async function loadMessages(){
   if(!currentUser || !activePeer) return;
 
@@ -766,6 +799,13 @@ async function loadMessages(){
         img.alt = 'عکس ارسال‌شده';
         img.loading = 'lazy';
         content.append(img);
+        const saveButton = document.createElement('button');
+        saveButton.type = 'button';
+        saveButton.className = 'save-image-button';
+        saveButton.textContent = '⬇ ذخیره عکس در گالری';
+        saveButton.style.cssText = 'display:block;margin:7px 0;padding:7px 12px;border:0;border-radius:8px;background:#d6ad55;color:#172033;font-weight:600;cursor:pointer;';
+        saveButton.addEventListener('click',()=>saveReceivedImage(img.src,saveButton));
+        content.append(saveButton);
       }catch(error){ content.textContent = 'خطا در دریافت عکس'; }
     }else if(messageContent.startsWith('VIDEO:')){
       try{
