@@ -648,6 +648,38 @@ async function shareSelectedMessage(){
   }
 }
 
+function privateMediaLocation(value){
+  if(!value) return null;
+  try{
+    if(value.startsWith('STORAGE:')){
+      const raw = value.slice(8);
+      const slash = raw.indexOf('/');
+      if(slash < 1) return null;
+      return {bucket:raw.slice(0,slash),path:raw.slice(slash+1)};
+    }
+    const url = new URL(value);
+    const marker = '/storage/v1/object/public/';
+    const at = url.pathname.indexOf(marker);
+    if(at < 0) return null;
+    const rest = decodeURIComponent(url.pathname.slice(at+marker.length));
+    const slash = rest.indexOf('/');
+    if(slash < 1) return null;
+    return {bucket:rest.slice(0,slash),path:rest.slice(slash+1)};
+  }catch(error){ return null; }
+}
+
+async function createPrivateMediaUrl(value){
+  const location = privateMediaLocation(value);
+  if(!location || !['chat-images','chat-files'].includes(location.bucket)){
+    throw new Error('نشانی فایل معتبر نیست.');
+  }
+  const {data,error} = await db.storage
+    .from(location.bucket)
+    .createSignedUrl(location.path,3600);
+  if(error) throw error;
+  return data.signedUrl;
+}
+
 async function loadMessages(){
   if(!currentUser || !activePeer) return;
 
@@ -714,7 +746,7 @@ async function loadMessages(){
       '<p class="empty">هنوز پیامی در این گفت‌وگو نیست.</p>';
   }
 
-  visibleMessages.forEach(item=>{
+  for(const item of visibleMessages){
     const div = document.createElement('div');
 
     div.className = 'msg' +
@@ -727,33 +759,38 @@ async function loadMessages(){
       content.style.fontStyle = 'italic';
       content.style.opacity = '0.75';
     }else if(messageContent.startsWith('IMAGE:')){
-      const img = document.createElement('img');
-      img.className = 'chat-image';
-      img.src = messageContent.slice(6);
-      img.alt = 'عکس ارسال‌شده';
-      img.loading = 'lazy';
-      content.append(img);
+      try{
+        const img = document.createElement('img');
+        img.className = 'chat-image';
+        img.src = await createPrivateMediaUrl(messageContent.slice(6));
+        img.alt = 'عکس ارسال‌شده';
+        img.loading = 'lazy';
+        content.append(img);
+      }catch(error){ content.textContent = 'خطا در دریافت عکس'; }
     }else if(messageContent.startsWith('VIDEO:')){
-      const video = document.createElement('video');
-      video.className = 'media-video';
-      video.controls = true;
-      video.playsInline = true;
-      const source = document.createElement('source');
-      source.src = messageContent.slice(6);
-      video.append(source);
-      content.append(video);
+      try{
+        const video = document.createElement('video');
+        video.className = 'media-video';
+        video.controls = true;
+        video.playsInline = true;
+        const source = document.createElement('source');
+        source.src = await createPrivateMediaUrl(messageContent.slice(6));
+        video.append(source);
+        content.append(video);
+      }catch(error){ content.textContent = 'خطا در دریافت فیلم'; }
     }else if(messageContent.startsWith('FILE:')){
       try{
         const fileInfo = JSON.parse(messageContent.slice(5));
+        const fileUrl = await createPrivateMediaUrl(fileInfo.path || fileInfo.url);
         const link = document.createElement('a');
         link.className = 'file-link';
-        link.href = fileInfo.url;
+        link.href = fileUrl;
         link.target = '_blank';
         link.rel = 'noopener';
         link.textContent = '📎 ' + (fileInfo.name || 'دریافت فایل');
         content.append(link);
       }catch(error){
-        content.textContent = messageContent;
+        content.textContent = 'خطا در دریافت فایل';
       }
     }else{
       content.textContent = messageContent;
@@ -789,7 +826,7 @@ async function loadMessages(){
       div.addEventListener(eventName,()=>clearTimeout(longPressTimer));
     });
     $('messages').append(div);
-  });
+  }
 
   $('messages').scrollTop = $('messages').scrollHeight;
 }
@@ -901,14 +938,10 @@ async function sendChatImage(){
     return;
   }
 
-  const {data:urlData} = db.storage
-    .from('chat-images')
-    .getPublicUrl(path);
-
   const {error} = await db.from('Messages').insert({
     sender_id:currentUser.id,
     receiver_id:activePeer.id,
-    content:'IMAGE:' + urlData.publicUrl
+    content:'IMAGE:STORAGE:chat-images/' + path
   });
 
   if(error){
@@ -964,14 +997,13 @@ async function sendChatMedia(){
     return;
   }
 
-  const {data:urlData} = db.storage.from(bucket).getPublicUrl(path);
   let content;
   if(isImage){
-    content = 'IMAGE:' + urlData.publicUrl;
+    content = 'IMAGE:STORAGE:' + bucket + '/' + path;
   }else if(isVideo){
-    content = 'VIDEO:' + urlData.publicUrl;
+    content = 'VIDEO:STORAGE:' + bucket + '/' + path;
   }else{
-    content = 'FILE:' + JSON.stringify({name:file.name,url:urlData.publicUrl});
+    content = 'FILE:' + JSON.stringify({name:file.name,path:'STORAGE:' + bucket + '/' + path});
   }
 
   const {error} = await db.from('Messages').insert({
