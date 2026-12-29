@@ -331,6 +331,9 @@ let forwardProfiles = [];
 let favoriteContacts = [];
 let favoriteContactsLoaded = false;
 const profileCache = new Map();
+const profileCacheUpdatedAt = new Map();
+const receiptWriteCache = new Map();
+const receiptWritePending = new Map();
 let userSearchTimer = null;
 let groupSearchTimer = null;
 let forwardSearchTimer = null;
@@ -442,6 +445,9 @@ function showLogin(){
   favoriteContacts = [];
   favoriteContactsLoaded = false;
   profileCache.clear();
+  profileCacheUpdatedAt.clear();
+  receiptWriteCache.clear();
+  receiptWritePending.clear();
   userSearchRequest++;
   groupSearchRequest++;
   forwardSearchRequest++;
@@ -579,30 +585,46 @@ async function getDeletedIds(messageIds){
 }
 
 async function saveReceipts(messages,receiptStatus){
+  if(!currentUser) return;
+  if(!receiptWriteCache.has(receiptStatus)) receiptWriteCache.set(receiptStatus,new Set());
+  if(!receiptWritePending.has(receiptStatus)) receiptWritePending.set(receiptStatus,new Set());
+  const saved = receiptWriteCache.get(receiptStatus);
+  const pending = receiptWritePending.get(receiptStatus);
   const rows = (messages || [])
-    .filter(item=>item.receiver_id === currentUser.id)
+    .filter(item=>item.receiver_id === currentUser.id &&
+      !saved.has(String(item.id)) && !pending.has(String(item.id)))
     .map(item=>({
       message_id:item.id,
       user_id:currentUser.id,
       status:receiptStatus
     }));
-
   if(!rows.length) return;
-
+  rows.forEach(row=>pending.add(String(row.message_id)));
   const {error} = await db
     .from('message_receipts')
     .upsert(rows,{
       onConflict:'message_id,user_id,status',
       ignoreDuplicates:true
     });
-
-  if(error){
-    status('خطا در ثبت وضعیت پیام: '+error.message);
+  rows.forEach(row=>{
+    const id=String(row.message_id);
+    pending.delete(id);
+    if(!error) saved.add(id);
+  });
+  if(saved.size>5000){
+    const keep=[...saved].slice(-2500);
+    saved.clear();
+    keep.forEach(id=>saved.add(id));
   }
+  if(error) status('خطا در ثبت وضعیت پیام: '+error.message);
 }
 
 function cacheProfiles(rows){
-  (rows || []).forEach(profile=>profileCache.set(profile.id,profile));
+  const now=Date.now();
+  (rows || []).forEach(profile=>{
+    profileCache.set(profile.id,profile);
+    profileCacheUpdatedAt.set(profile.id,now);
+  });
 }
 
 async function searchProfiles(query,limit=40){
@@ -1129,16 +1151,23 @@ async function loadRecentChats(){
       return;
     }
 
-    const {data:users,error:userError} = await db
-      .from('profiles')
-      .select('id,display_name,avatar_url')
-      .in('id',ids);
-
-    if(userError) throw userError;
-
-    const userMap = new Map(
-      (users || []).map(user=>[user.id,user])
-    );
+    const now=Date.now();
+    const staleIds=ids.filter(id=>{
+      const updated=profileCacheUpdatedAt.get(id) || 0;
+      return !profileCache.has(id) || now-updated>180000;
+    });
+    if(staleIds.length){
+      const {data:users,error:userError} = await db
+        .from('profiles')
+        .select('id,display_name,avatar_url,last_seen')
+        .in('id',staleIds);
+      if(userError) throw userError;
+      cacheProfiles(users);
+    }
+    const userMap = new Map(ids.map(id=>[
+      id,
+      profileCache.get(id) || {id,display_name:'کاربر ارتباط',avatar_url:null}
+    ]));
 
     ids.forEach(id=>{
       const msg = latest.get(id);
