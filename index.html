@@ -1895,9 +1895,16 @@ function listenMessages(){
   if(channel) db.removeChannel(channel);
 
   channel = db
-    .channel('messages-live')
+    .channel('messages-live-' + currentUser.id)
     .on('postgres_changes',
-      {event:'*',schema:'public',table:'Messages'},
+      {event:'*',schema:'public',table:'Messages',filter:'sender_id=eq.' + currentUser.id},
+      (payload)=>{
+        if(payload.eventType === 'INSERT') notifyIncoming(payload);
+        schedulePrivateRefresh();
+      }
+    )
+    .on('postgres_changes',
+      {event:'*',schema:'public',table:'Messages',filter:'receiver_id=eq.' + currentUser.id},
       (payload)=>{
         if(payload.eventType === 'INSERT') notifyIncoming(payload);
         schedulePrivateRefresh();
