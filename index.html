@@ -326,7 +326,16 @@ let activeGroup = null;
 let groupMemberSelection = new Set();
 let groupAdminSelection = new Set();
 let profiles = [];
+let groupMemberProfiles = [];
+let forwardProfiles = [];
 let favoriteContacts = [];
+const profileCache = new Map();
+let userSearchTimer = null;
+let groupSearchTimer = null;
+let forwardSearchTimer = null;
+let userSearchRequest = 0;
+let groupSearchRequest = 0;
+let forwardSearchRequest = 0;
 let channel = null;
 let typingChannel = null;
 let typingHideTimer = null;
@@ -579,21 +588,36 @@ async function saveReceipts(messages,receiptStatus){
   }
 }
 
-async function loadUsers(){
-  const {data,error} = await db
-    .from('profiles')
+function cacheProfiles(rows){
+  (rows || []).forEach(profile=>profileCache.set(profile.id,profile));
+}
+
+async function searchProfiles(query,limit=40){
+  let request = db.from('profiles')
     .select('id,display_name,avatar_url,last_seen')
     .neq('id',currentUser.id)
-    .order('display_name');
+    .order('display_name')
+    .limit(limit);
+  const term = String(query || '').trim();
+  if(term) request = request.ilike('display_name','%'+term+'%');
+  const {data,error} = await request;
+  if(error) throw error;
+  cacheProfiles(data);
+  return data || [];
+}
 
-  if(error){
-    status('خطا در دریافت کاربران: '+error.message);
-    return;
+async function loadUsers(query=$('search').value){
+  if(!currentUser) return;
+  const requestId = ++userSearchRequest;
+  try{
+    const rows = await searchProfiles(query,40);
+    if(requestId !== userSearchRequest || !currentUser) return;
+    profiles = rows;
+    renderUsers();
+    if(requestId === 1 || !favoriteContacts.length) await loadFavoriteContacts();
+  }catch(error){
+    if(requestId === userSearchRequest) status('خطا در دریافت کاربران: '+error.message);
   }
-
-  profiles = data || [];
-  renderUsers();
-  await loadFavoriteContacts();
 }
 
 async function loadFavoriteContacts(){
@@ -616,9 +640,11 @@ async function loadFavoriteContacts(){
       status('خطا در دریافت مشخصات مخاطبین: '+profileError.message);
       return;
     }
+    cacheProfiles(extra);
     (extra || []).forEach(profile=>byId.set(profile.id,profile));
   }
   favoriteContacts = ids.map(id=>byId.get(id)).filter(Boolean);
+  cacheProfiles(favoriteContacts);
   renderFavoriteContacts();
   renderUsers();
 }
@@ -680,49 +706,51 @@ async function toggleFavoriteContact(profile,isFavorite){
 }
 
 
-function renderGroupMemberChoices(){
-  const query = $('groupMemberSearch').value.trim().toLowerCase();
+async function renderGroupMemberChoices(){
+  const requestId = ++groupSearchRequest;
+  const query = $('groupMemberSearch').value.trim();
   const list = $('groupMemberList');
   list.replaceChildren();
-  const matches = profiles.filter(profile =>
-    profile.id !== currentUser.id &&
-    (profile.display_name || 'کاربر ارتباط').toLowerCase().includes(query)
-  );
-  if(!matches.length){
-    const empty = document.createElement('p');
-    empty.className = 'empty';
-    empty.textContent = 'کاربری برای افزودن پیدا نشد.';
-    list.append(empty);
-    return;
-  }
-  matches.forEach(profile=>{
-    const label = document.createElement('label');
-    label.className = 'group-member-option';
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.value = profile.id;
-    checkbox.checked = groupMemberSelection.has(profile.id);
-    checkbox.addEventListener('change',()=>{
-      if(checkbox.checked) groupMemberSelection.add(profile.id);
-      else groupMemberSelection.delete(profile.id);
+  try{
+    const matches = await searchProfiles(query,40);
+    if(requestId !== groupSearchRequest) return;
+    groupMemberProfiles = matches;
+    if(!matches.length){
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = 'کاربری با این نام پیدا نشد.';
+      list.append(empty);
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    matches.forEach(profile=>{
+      const label = document.createElement('label');
+      label.className = 'group-member-option';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = profile.id;
+      checkbox.checked = groupMemberSelection.has(profile.id);
+      checkbox.addEventListener('change',()=>{
+        if(checkbox.checked) groupMemberSelection.add(profile.id);
+        else groupMemberSelection.delete(profile.id);
+      });
+      const name = document.createElement('span');
+      name.textContent = profile.display_name || 'کاربر ارتباط';
+      label.append(checkbox,name);
+      fragment.append(label);
     });
-    const name = document.createElement('span');
-    name.textContent = profile.display_name || 'کاربر ارتباط';
-    label.append(checkbox,name);
-    list.append(label);
-  });
+    list.append(fragment);
+  }catch(error){
+    if(requestId === groupSearchRequest) status('خطا در جست‌وجوی اعضا: '+error.message);
+  }
 }
 
 function openGroupCreator(){
-  if(!profiles.length){
-    status('فهرست کاربران هنوز بارگذاری نشده است؛ کمی صبر کنید و دوباره تلاش کنید.');
-    return;
-  }
   groupMemberSelection = new Set();
   $('groupNameInput').value = '';
   $('groupMemberSearch').value = '';
-  renderGroupMemberChoices();
   $('groupCreateOverlay').classList.remove('hidden');
+  renderGroupMemberChoices();
   $('groupNameInput').focus();
 }
 
@@ -736,7 +764,7 @@ function renderGroupAdminChoices(){
   const list = $('groupAdminList');
   list.replaceChildren();
   const members = (activeGroup.member_ids || []).filter(id=>id !== activeGroup.created_by);
-  const memberProfiles = members.map(id=>profiles.find(profile=>profile.id === id) || {id,display_name:'عضو گروه'});
+  const memberProfiles = members.map(id=>profileCache.get(id) || {id,display_name:'عضو گروه'});
   if(!memberProfiles.length){
     const empty=document.createElement('p');
     empty.className='empty';
@@ -933,7 +961,7 @@ async function loadGroupMessages(){
   const box = $('messages');
   box.replaceChildren();
   const messageFragment = document.createDocumentFragment();
-  const profileMap = new Map(profiles.map(profile=>[profile.id,profile]));
+  const profileMap = profileCache;
   for(const message of (data || [])){
     if(hiddenForMe.has(String(message.id))) continue;
     const isDeleted = deletedForEveryone.has(String(message.id));
@@ -1238,34 +1266,42 @@ function closeForwardPicker(){
   selectedForwardMessage = null;
 }
 
-function renderForwardContacts(){
-  const query = $('forwardSearch').value.trim().toLowerCase();
+async function renderForwardContacts(){
+  const requestId = ++forwardSearchRequest;
+  const query = $('forwardSearch').value.trim();
   const list = $('forwardList');
   list.replaceChildren();
-  const matches = profiles.filter(profile=>
-    profile.id !== currentUser.id &&
-    (profile.display_name || 'کاربر ارتباط').toLowerCase().includes(query)
-  );
-  if(!matches.length){
-    const empty = document.createElement('p');
-    empty.className = 'empty';
-    empty.textContent = 'مخاطبی پیدا نشد.';
-    list.append(empty);
-    return;
+  try{
+    const matches = await searchProfiles(query,40);
+    if(requestId !== forwardSearchRequest) return;
+    forwardProfiles = matches;
+    if(!matches.length){
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = 'مخاطبی با این نام پیدا نشد.';
+      list.append(empty);
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    matches.forEach(profile=>{
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'forward-contact';
+      const avatar = document.createElement('img');
+      avatar.loading = 'lazy';
+      avatar.decoding = 'async';
+      avatar.src = profile.avatar_url || defaultAvatar;
+      avatar.alt = '';
+      const name = document.createElement('span');
+      name.textContent = profile.display_name || 'کاربر ارتباط';
+      button.append(avatar,name);
+      button.addEventListener('click',()=>forwardMessageTo(profile));
+      fragment.append(button);
+    });
+    list.append(fragment);
+  }catch(error){
+    if(requestId === forwardSearchRequest) status('خطا در جست‌وجوی مخاطب: '+error.message);
   }
-  matches.forEach(profile=>{
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'forward-contact';
-    const avatar = document.createElement('img');
-    avatar.src = profile.avatar_url || defaultAvatar;
-    avatar.alt = '';
-    const name = document.createElement('span');
-    name.textContent = profile.display_name || 'کاربر ارتباط';
-    button.append(avatar,name);
-    button.addEventListener('click',()=>forwardMessageTo(profile));
-    list.append(button);
-  });
 }
 
 async function forwardMessageTo(recipient){
@@ -2673,7 +2709,10 @@ $('groupAdminOverlay').addEventListener('click',e=>{
 });
 $('saveGroupButton').onclick = createGroup;
 $('cancelGroupCreate').onclick = closeGroupCreator;
-$('groupMemberSearch').oninput = renderGroupMemberChoices;
+$('groupMemberSearch').oninput = ()=>{
+  clearTimeout(groupSearchTimer);
+  groupSearchTimer = setTimeout(()=>renderGroupMemberChoices(),300);
+};
 $('groupCreateOverlay').addEventListener('click',e=>{
   if(e.target === $('groupCreateOverlay')) closeGroupCreator();
 });
@@ -2701,7 +2740,10 @@ $('recordAudioButton').onclick = startAudioRecording;
 $('sendAudioRecording').onclick = stopAndSendAudioRecording;
 $('cancelAudioRecording').onclick = cancelAudioRecording;
 $('chatAny').onchange = sendChatMedia;
-$('search').oninput = renderUsers;
+$('search').oninput = ()=>{
+  clearTimeout(userSearchTimer);
+  userSearchTimer = setTimeout(()=>loadUsers(),300);
+};
 $('searchRecentChats').oninput = ()=>{
   const query = $('searchRecentChats').value.trim().toLowerCase();
   [...$('recentChats').children].forEach(item=>{
@@ -2713,7 +2755,10 @@ $('searchRecentChats').oninput = ()=>{
 $('replyMessage').onclick = startReplyToSelected;
 $('openReactionPicker').onclick = openReactionPicker;
 $('forwardMessage').onclick = openForwardPicker;
-$('forwardSearch').oninput = renderForwardContacts;
+$('forwardSearch').oninput = ()=>{
+  clearTimeout(forwardSearchTimer);
+  forwardSearchTimer = setTimeout(()=>renderForwardContacts(),300);
+};
 $('cancelForward').onclick = closeForwardPicker;
 $('forwardOverlay').addEventListener('click',e=>{
   if(e.target === $('forwardOverlay')) closeForwardPicker();
