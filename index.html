@@ -37,6 +37,16 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .message-menu{position:fixed;z-index:9999;display:flex;flex-wrap:wrap;max-width:calc(100vw - 16px);gap:5px;padding:7px;background:#1c2935;border:1px solid #d6ad50;border-radius:12px;box-shadow:0 8px 25px #0009}
 .message-menu.hidden{display:none!important}
 .message-menu button{width:auto;margin:0;padding:9px 12px;font-size:13px}
+.forward-overlay{position:fixed;inset:0;z-index:10020;display:flex;align-items:center;justify-content:center;padding:16px;background:#000b}
+.forward-overlay.hidden{display:none!important}
+.forward-card{width:min(440px,100%);max-height:80vh;display:flex;flex-direction:column;gap:10px;padding:16px;background:#172431;border:1px solid #d6ad50;border-radius:16px;box-shadow:0 12px 40px #000b}
+.forward-card h3{margin:0;color:#f0d28e}
+.forward-card input{width:100%;box-sizing:border-box}
+.forward-preview{padding:9px;background:#263747;border-radius:8px;color:#e8d8b5;font-size:12px;overflow-wrap:anywhere}
+.forward-list{overflow:auto;min-height:80px}
+.forward-contact{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0;padding:9px;background:#263747;color:white;text-align:right;border-radius:9px}
+.forward-contact img{width:38px;height:38px;object-fit:cover;border-radius:50%}
+.forward-cancel{background:#405263}
 .reaction-picker{position:fixed;z-index:10001;display:flex;gap:5px;padding:7px;background:#1c2935;border:1px solid #d6ad50;border-radius:12px;box-shadow:0 8px 25px #0009}
 .reaction-picker.hidden{display:none!important}
 .reaction-picker button{width:38px;height:38px;min-width:38px;margin:0;padding:0;background:#405263;color:white;font-size:21px;border-radius:9px}
@@ -173,6 +183,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <div id="messageMenu" class="message-menu hidden">
 <button id="replyMessage" class="secondary">پاسخ</button>
 <button id="openReactionPicker" class="secondary">واکنش</button>
+<button id="forwardMessage" class="secondary">ارسال به مخاطب</button>
 <button id="editMessage" class="secondary hidden">ویرایش</button>
 <button id="copyMessage" class="secondary">کپی</button>
 <button id="shareMessage" class="secondary">اشتراک‌گذاری</button>
@@ -204,6 +215,15 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </div>
 </div>
 
+<div id="forwardOverlay" class="forward-overlay hidden" role="dialog" aria-modal="true" aria-label="ارسال پیام به مخاطب">
+  <div class="forward-card">
+    <h3>ارسال پیام به مخاطب</h3>
+    <div id="forwardPreview" class="forward-preview"></div>
+    <input id="forwardSearch" type="search" placeholder="جست‌وجوی مخاطب...">
+    <div id="forwardList" class="forward-list"></div>
+    <button id="cancelForward" class="forward-cancel" type="button">انصراف</button>
+  </div>
+</div>
 
 <div id="imageViewer" class="image-viewer hidden" role="dialog" aria-modal="true" aria-label="نمایش بزرگ عکس">
   <button id="closeImageViewer" class="image-viewer-close" type="button" aria-label="بستن">×</button>
@@ -258,6 +278,7 @@ let selectedMessage = null;
 let replyingTo = null;
 let editingMessage = null;
 let reactionMap = new Map();
+let selectedForwardMessage = null;
 let longPressTimer = null;
 let notificationRegistration = null;
 let callWatchChannel = null;
@@ -729,6 +750,88 @@ function hideMessageMenu(){
   selectedMessage = null;
 }
 
+function openForwardPicker(){
+  if(!selectedMessage) return;
+  const message = {...selectedMessage};
+  if(!message.content || message.content === 'DELETED_FOR_EVERYONE'){
+    status('این پیام قابل ارسال مجدد نیست.');
+    hideMessageMenu();
+    return;
+  }
+  selectedForwardMessage = message;
+  hideMessageMenu();
+  $('forwardPreview').textContent = messagePreviewText(message.content);
+  $('forwardSearch').value = '';
+  renderForwardContacts();
+  $('forwardOverlay').classList.remove('hidden');
+  $('forwardSearch').focus();
+}
+
+function closeForwardPicker(){
+  $('forwardOverlay').classList.add('hidden');
+  $('forwardSearch').value = '';
+  selectedForwardMessage = null;
+}
+
+function renderForwardContacts(){
+  const query = $('forwardSearch').value.trim().toLowerCase();
+  const list = $('forwardList');
+  list.replaceChildren();
+  const matches = profiles.filter(profile=>
+    profile.id !== currentUser.id &&
+    (profile.display_name || 'کاربر ارتباط').toLowerCase().includes(query)
+  );
+  if(!matches.length){
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'مخاطبی پیدا نشد.';
+    list.append(empty);
+    return;
+  }
+  matches.forEach(profile=>{
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'forward-contact';
+    const avatar = document.createElement('img');
+    avatar.src = profile.avatar_url || defaultAvatar;
+    avatar.alt = '';
+    const name = document.createElement('span');
+    name.textContent = profile.display_name || 'کاربر ارتباط';
+    button.append(avatar,name);
+    button.addEventListener('click',()=>forwardMessageTo(profile));
+    list.append(button);
+  });
+}
+
+async function forwardMessageTo(recipient){
+  if(!selectedForwardMessage || !currentUser) return;
+  const original = {...selectedForwardMessage};
+  const {data:source,error:sourceError} = await db.from('Messages')
+    .select('id,content')
+    .eq('id',original.id)
+    .maybeSingle();
+  if(sourceError || !source || !source.content || source.content === 'DELETED_FOR_EVERYONE'){
+    status('پیام اصلی در دسترس نیست و ارسال نشد.');
+    closeForwardPicker();
+    return;
+  }
+  const {error} = await db.from('Messages').insert({
+    sender_id:currentUser.id,
+    receiver_id:recipient.id,
+    content:source.content,
+    is_forwarded:true,
+    reply_to_id:null
+  });
+  if(error){
+    status('ارسال پیام ناموفق بود: '+error.message);
+    return;
+  }
+  closeForwardPicker();
+  status('پیام برای '+(recipient.display_name || 'مخاطب')+' ارسال شد.');
+  await loadRecentChats();
+  if(activePeer?.id === recipient.id) await loadMessages();
+}
+
 function openReactionPicker(){
   if(!selectedMessage) return;
   const menu = $('messageMenu');
@@ -1059,6 +1162,12 @@ async function loadMessages(){
 
     const content = document.createElement('div');
     const messageContent = String(item.content || '');
+    if(item.is_forwarded){
+      const forwardedLabel = document.createElement('small');
+      forwardedLabel.textContent = '↗ ارسال‌شده';
+      forwardedLabel.style.cssText = 'display:block;margin-bottom:6px;color:#e5bd63;font-size:11px;';
+      content.append(forwardedLabel);
+    }
     if(messageContent === 'DELETED_FOR_EVERYONE'){
       content.textContent = 'این پیام حذف شده است';
       content.style.fontStyle = 'italic';
@@ -1797,6 +1906,12 @@ $('searchRecentChats').oninput = ()=>{
 };
 $('replyMessage').onclick = startReplyToSelected;
 $('openReactionPicker').onclick = openReactionPicker;
+$('forwardMessage').onclick = openForwardPicker;
+$('forwardSearch').oninput = renderForwardContacts;
+$('cancelForward').onclick = closeForwardPicker;
+$('forwardOverlay').addEventListener('click',e=>{
+  if(e.target === $('forwardOverlay')) closeForwardPicker();
+});
 $('reactionPicker').querySelectorAll('[data-reaction]').forEach(button=>{
   button.onclick = ()=>{
     if(!selectedMessage) return;
