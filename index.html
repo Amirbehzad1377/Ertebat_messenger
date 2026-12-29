@@ -1107,6 +1107,15 @@ async function watchCallInvitations(){
       event:'UPDATE',schema:'public',table:'call_invitations',
       filter:'caller_id=eq.' + currentUser.id
     },payload=>handleOutgoingInvitationUpdate(payload.new))
+    .on('postgres_changes',{
+      event:'DELETE',schema:'public',table:'call_invitations',
+      filter:'receiver_id=eq.' + currentUser.id
+    },payload=>{
+      if(incomingCall && payload.old?.id === incomingCall.id){
+        incomingCall = null;
+        $('callOverlay').classList.add('hidden');
+      }
+    })
     .subscribe();
 }
 async function handleIncomingInvitation(invite){
@@ -1211,7 +1220,7 @@ async function startOutgoingCall(type){
       type,invitationId:null,offerStarted:false,localStream:null,pc:null
     };
     showCallOverlay('تماس با ' + activeCall.peerName,'در حال آماده‌سازی میکروفون و دوربین...');
-    setCallControls({hangup:true});
+    setCallControls({hangup:true,mute:true,camera:type === 'video'});
     await prepareCallMedia(type);
     createCallPeerConnection();
     await joinCallSignalChannel();
@@ -1236,7 +1245,7 @@ async function acceptIncomingCall(){
   };
   try{
     showCallOverlay('تماس با ' + activeCall.peerName,'برای برقراری تماس آماده می‌شویم...');
-    setCallControls({hangup:true});
+    setCallControls({hangup:true,mute:true,camera:activeCall.type === 'video'});
     await prepareCallMedia(activeCall.type);
     createCallPeerConnection();
     await joinCallSignalChannel();
@@ -1301,6 +1310,10 @@ async function finishCall(notifyPeer=true){
   activeCall = null;
   pendingIceCandidates = [];
   if(call && notifyPeer){
+    if(call.role === 'caller' && call.invitationId){
+      await db.from('call_invitations').update({status:'cancelled'})
+        .eq('id',call.invitationId).eq('status','pending');
+    }
     if(callSignalChannel){
       try{
         await callSignalChannel.send({
@@ -1579,6 +1592,8 @@ $('message').addEventListener('keydown',e=>{
 });
 
 $('logout').onclick = async()=>{
+  if(activeCall) await finishCall(true);
+  if(incomingCall) await rejectIncomingCall();
   stopTypingListener();
   await updateLastSeen();
   const {error} = await db.auth.signOut();
