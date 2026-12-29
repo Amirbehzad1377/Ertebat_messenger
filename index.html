@@ -1325,7 +1325,8 @@ async function finishCall(notifyPeer=true){
     if(call.role === 'caller' && call.invitationId){
       await db.from('call_invitations').delete().eq('id',call.invitationId);
     }
-  }else if(call?.role === 'callee' && call.invitationId){
+  }
+  if(call?.invitationId){
     await db.from('call_invitations').delete().eq('id',call.invitationId);
   }
   if(call?.localStream) call.localStream.getTracks().forEach(track=>track.stop());
