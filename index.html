@@ -924,6 +924,7 @@ async function loadGroupMessages(){
     .map(row=>String(row.group_message_id)));
   const box = $('messages');
   box.replaceChildren();
+  const messageFragment = document.createDocumentFragment();
   const profileMap = new Map(profiles.map(profile=>[profile.id,profile]));
   for(const message of (data || [])){
     if(hiddenForMe.has(String(message.id))) continue;
@@ -1012,8 +1013,9 @@ async function loadGroupMessages(){
     ['pointerup','pointerleave','pointercancel'].forEach(eventName=>{
       bubble.addEventListener(eventName,()=>clearTimeout(longPressTimer));
     });
-    box.append(bubble);
+    messageFragment.append(bubble);
   }
+  box.append(messageFragment);
   box.scrollTop = box.scrollHeight;
 }
 
@@ -1633,6 +1635,7 @@ async function loadMessages(){
   const previousScrollHeight = messageBox.scrollHeight;
   const previousScrollTop = messageBox.scrollTop;
   messageBox.replaceChildren();
+  const messageFragment = document.createDocumentFragment();
 
   const visibleMessages = (data || []).filter(
     item=>!deletedIds.has(String(item.id))
@@ -1824,8 +1827,9 @@ async function loadMessages(){
     ['pointerup','pointerleave','pointercancel'].forEach(eventName=>{
       div.addEventListener(eventName,()=>clearTimeout(longPressTimer));
     });
-    $('messages').append(div);
+    messageFragment.append(div);
   }
+  messageBox.append(messageFragment);
 
   if(loadingOlderMessages){
     messageBox.scrollTop = previousScrollTop + (messageBox.scrollHeight - previousScrollHeight);
