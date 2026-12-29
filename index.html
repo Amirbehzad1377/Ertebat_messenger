@@ -3737,7 +3737,9 @@ $('back').onclick = ()=>{
   settingsAvatarImage.src=myAvatarElement?.getAttribute('src') || '';
   settingsProfileCard.querySelector('.wa-settings-avatar').append(settingsAvatarImage);
   settingsProfileCard.querySelector('.wa-settings-profile-copy strong').textContent=$('myName')?.textContent || 'کاربر ارتباط';
-  settingsView.prepend(settingsProfileCard);
+  if(settingsView && settingsView.isConnected){
+    settingsView.insertBefore(settingsProfileCard, settingsView.firstChild);
+  }
   const syncSettingsProfile=()=>{
     const avatar=myAvatarElement,copy=settingsAvatarImage;
     const name=$('myName')?.textContent || 'کاربر ارتباط';
