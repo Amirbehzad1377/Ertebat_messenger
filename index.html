@@ -384,6 +384,128 @@ body.app-open #app{width:100%;max-width:900px;margin:0 auto;padding:0 10px 92px}
 #chatView #messages{flex:1;min-height:220px;height:auto;max-height:none;overflow-y:auto}
 #chatView .composer{position:sticky;bottom:0;padding:6px 0;background:#172630}
 @media(min-width:700px){body.app-open #app{padding-left:18px;padding-right:18px}.app-view>.panel{padding:16px}}
+
+/* Full WhatsApp-like visual system for every existing screen */
+:root{--wa-bg:#0d1821;--wa-surface:#172630;--wa-surface-2:#203442;--wa-line:#304653;--wa-text:#edf2f5;--wa-muted:#a8b7c1;--wa-gold:#e5bd63;--wa-gold-deep:#98742f}
+html,body{min-height:100%;background:var(--wa-bg);color:var(--wa-text)}
+body{font-family:Tahoma,Arial,sans-serif}
+body>header{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:118px;background:linear-gradient(145deg,#172b3a,#101b25);border-bottom:1px solid var(--wa-gold-deep)}
+body>header h1{font-size:30px;letter-spacing:1px;text-shadow:0 2px 12px #e5bd6333}
+body>header p{font-size:12px;letter-spacing:.2px}
+main{width:100%;max-width:760px;margin:0 auto;padding:14px}
+#status{padding:9px 13px;border:1px solid #554629;border-radius:12px;background:#282719;color:#f1dca8}
+#auth,#passwordRecovery{width:min(100%,520px);margin:28px auto;padding:clamp(20px,5vw,34px);border:1px solid var(--wa-line);border-radius:22px;background:linear-gradient(145deg,#1b2c38,#14222c);box-shadow:0 16px 42px #0005}
+#auth h2,#passwordRecovery h2{margin:0 0 24px;color:var(--wa-gold);font-size:25px}
+#auth input,#passwordRecovery input{height:54px;margin:7px 0;padding:0 16px;border:1px solid #435866;border-radius:14px;background:#101c25;color:#fff;font-size:15px}
+#auth button,#passwordRecovery button{min-height:51px;margin:7px 0;border-radius:14px;font-size:14px}
+#auth #signup{background:linear-gradient(120deg,#e9c66e,#c89a3d);color:#18232b}
+#auth #login{background:#304858;color:#f7f9fa}
+#auth #forgotPassword{background:transparent;border:1px solid #536a78;color:#d9e2e8}
+#app{max-width:850px!important;padding:0 0 105px!important}
+#appShell{min-height:calc(100dvh - env(safe-area-inset-bottom));gap:0}
+#appShell>.app-topbar{position:sticky;top:0;z-index:80;min-height:66px;padding:8px 14px;border:0;border-bottom:1px solid var(--wa-line);background:#14232df5;box-shadow:0 4px 16px #0002}
+#appShell .app-topbar-title{font-size:19px;color:var(--wa-gold);gap:10px}
+#appShell .app-topbar-mark{width:38px;height:38px;border-radius:50%;background:#293c49;border-color:#94743a}
+#appShell>.app-topbar>#profilePanel{order:2}
+#appShell>.app-topbar #profileTrigger{max-width:190px;padding:4px 9px;border:0;background:transparent}
+#appShell>.app-topbar #profileTrigger .avatar{width:40px;height:40px;border:2px solid var(--wa-gold);border-radius:50%}
+#appShell>.app-topbar #myName{max-width:100px;font-size:12px;color:#f4f6f7}
+#appViews{padding:8px 12px 12px}
+.app-view{animation:appViewIn .16s ease-out}
+.app-view>.panel{margin:0 0 12px;padding:14px;border:1px solid var(--wa-line);border-radius:16px;background:var(--wa-surface);box-shadow:0 5px 16px #0002}
+.app-view h3{margin:3px 0 13px;color:var(--wa-gold);font-size:15px}
+.app-view .topline{padding-bottom:8px;border-bottom:1px solid #30434e}
+.app-nav{grid-template-columns:repeat(4,1fr);gap:2px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));border-top:1px solid #40535e;background:#14232df7;box-shadow:0 -6px 22px #0003}
+.app-nav button{min-height:60px;border-radius:12px;color:#aab8c2;font-size:10px}
+.app-nav button svg{width:23px;height:23px}
+.app-nav button.active{border:0;background:#263b47;color:var(--wa-gold)}
+.app-nav button.active svg{stroke:var(--wa-gold)}
+/* Chat rows: familiar WhatsApp list with round avatars, separators and previews */
+#chatsView>.panel{padding:6px 10px}
+#chatsView h3{padding:7px 5px 11px}
+#chatsView #searchRecentChats,#contactsView #search{height:43px;padding:0 14px;border:1px solid var(--wa-line);border-radius:24px;background:#213541}
+#recentChats .recent-chat-row,#chatsView #users .useritem,#contactsView .useritem,#groupsView .group-row{display:flex;align-items:center;gap:12px;min-height:76px;margin:0;padding:10px 7px;border:0;border-bottom:1px solid #2b3d48;border-radius:0;background:transparent}
+#recentChats .recent-chat-row:last-child,#chatsView #users .useritem:last-child,#contactsView .useritem:last-child,#groupsView .group-row:last-child{border-bottom:0}
+#recentChats img,#chatsView #users .useritem img,#contactsView .useritem img{width:52px;height:52px;flex:0 0 52px;border-radius:50%;object-fit:cover}
+#chatsView #users .useritem img{border-radius:50%}
+#recentChats .recent-chat-main strong,#chatsView .user-info strong,#contactsView .user-info strong,#groupsView .group-row-info strong{font-size:14px;color:#f3f5f6}
+#recentChats .recent-chat-main small,#chatsView .user-info small,#contactsView .user-info small,#groupsView .group-row-info small{margin-top:5px;color:var(--wa-muted);font-size:11px}
+.recent-chat-time{color:#a6b6c0!important;font-size:10px}
+.unread-badge{background:#d6ad50;color:#18242c}
+#groupsView #createGroupButton{border-radius:22px;background:#344b59;color:#f4d58c}
+#contactsView .panel{padding:12px}
+#contactsView #favoriteContacts .useritem{min-height:68px}
+#contactsView #loadMoreUsers,#chatsView #loadMoreUsers{border-radius:22px}
+/* Conversation header and chat canvas */
+#chatView{min-height:calc(100dvh - 150px)}
+#chatView>.panel{min-height:calc(100dvh - 170px);margin:0;padding:0 10px 8px;border:0;border-radius:0;background:var(--wa-bg);box-shadow:none}
+#chatView .topline{position:sticky;top:0;z-index:25;min-height:58px;padding:7px 3px;border-bottom:1px solid var(--wa-line);background:#172630f5}
+#chatView #chatTitle{font-size:15px;color:#f2f5f6}
+#chatView #back{min-width:42px;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:#2b404c;color:var(--wa-gold);font-size:0}
+#chatView #back:after{content:"‹";font-size:30px;line-height:1}
+#chatView .call-actions button,#chatView #manageGroupAdmins{border:0;border-radius:50%;background:#2b404c;color:var(--wa-gold)}
+#chatView #manageGroupAdmins{border-radius:18px}
+#chatView #conversation{padding:40px 14px;color:#aebdc6}
+#chatView #chatArea{min-height:calc(100dvh - 235px)}
+#chatView #typingStatus{color:#e5bd63!important}
+#chatView .message-search{padding:6px 0}
+#chatView .message-search input{height:38px;border-radius:20px;background:#1c303c}
+#chatView .message-search button{width:36px;height:36px;padding:0;border-radius:50%}
+#chatView #loadOlderMessages{width:auto;align-self:center;border-radius:20px;background:#253b48;color:#e5bd63}
+#chatView .pinned-message-banner{border:1px solid #6c582f;border-radius:12px;background:#243744}
+#chatView #messages{display:flex;flex-direction:column;gap:2px;height:auto;max-height:none;min-height:260px;padding:12px 5px 18px;border-radius:0;background-color:#0f1b24;background-image:radial-gradient(#29404c55 .7px,transparent .7px);background-size:17px 17px;overflow-y:auto;overscroll-behavior:contain}
+#chatView .msg{position:relative;max-width:84%;width:fit-content;margin:3px 0;padding:9px 12px 7px;border:1px solid #344a57;border-radius:14px 14px 14px 4px;background:#203541;color:#f2f5f6;font-size:13px;line-height:1.75;box-shadow:0 1px 2px #0003}
+#chatView .msg.mine{align-self:flex-start;margin-right:0;margin-left:auto;border-color:#75602f;border-radius:14px 14px 4px 14px;background:#4b4028;color:#fff}
+#chatView .msg small{margin-top:4px;color:#c5cbd0;font-size:9px;text-align:left}
+#chatView .message-reaction{border-radius:18px;background:#1b303c}
+#chatView .reply-preview{border-radius:10px;background:#1c303c}
+#chatView .composer{position:sticky;bottom:0;z-index:30;gap:6px;margin:0;padding:8px 0 calc(8px + env(safe-area-inset-bottom));background:#14232d}
+#chatView .composer #message{height:46px;padding:0 16px;border:1px solid #3b505d;border-radius:24px;background:#203440;font-size:14px}
+#chatView .composer button{height:44px;border:0;border-radius:50%;background:#2b414e;color:#f0d18a}
+#chatView .composer #send{background:#d6ad50;color:#17212b}
+#chatView .composer #send svg{color:#17212b}
+#chatView .audio-recorder-bar{border-radius:24px;background:#203541}
+/* Settings and profile controls */
+#settingsView>.panel,#settingsView #profileEditMenu{padding:16px;border:1px solid var(--wa-line);border-radius:16px;background:var(--wa-surface)}
+#settingsView .profile-edit-heading{padding:5px 0 13px;border-bottom:1px solid var(--wa-line);font-size:15px;color:var(--wa-gold)}
+#settingsView label{margin:14px 3px 5px;color:#b8c6ce}
+#settingsView input{height:46px;border-radius:12px}
+#settingsView button{min-height:44px;border-radius:12px}
+#settingsView #logout{background:#743b3b}
+/* Every contextual menu and modal uses the same rounded, calm surface */
+.message-menu,.reaction-picker{border:1px solid #536875;border-radius:16px;background:#1a2d38;box-shadow:0 14px 36px #0009}
+.message-menu button{min-height:38px;border-radius:10px;background:#2b414e;color:#f0f3f5}
+.message-menu button.danger{background:#783d3d}
+.reaction-picker button{border-radius:50%}
+.forward-overlay{z-index:12000;background:#06111bd9;backdrop-filter:blur(5px)}
+.forward-card,.call-card{padding:18px;border:1px solid #80652f;border-radius:22px;background:#192b37;box-shadow:0 18px 50px #0009}
+.forward-card h3,.call-card h3{color:var(--wa-gold)}
+.forward-card input{height:46px;border-radius:12px}
+.forward-contact{border-radius:12px;background:#223946}
+.forward-card button,.call-controls button{min-height:43px;border-radius:12px}
+.image-viewer{z-index:13000;background:#050d14f5}
+.call-overlay{z-index:12500;background:#07131df2;backdrop-filter:blur(6px)}
+.call-videos video{border:1px solid #435966;border-radius:16px}
+.call-controls .accept-call{background:#356e58}
+.call-controls .reject-call,.call-controls .hangup-call{background:#874343}
+button,input{font-family:inherit}
+button{transition:filter .15s ease,transform .15s ease}
+button:active{filter:brightness(1.12);transform:scale(.985)}
+input:focus{outline:2px solid #b18b42;outline-offset:1px}
+@media(min-width:700px){
+ #app{max-width:850px!important}
+ #chatView>.panel{min-height:calc(100dvh - 180px)}
+ #chatView #messages{max-height:calc(100dvh - 310px)}
+}
+@media(max-width:420px){
+ body>header{min-height:104px}
+ #appViews{padding:5px 7px 10px}
+ .app-view>.panel{padding:11px}
+ #chatView>.panel{padding:0 7px 6px}
+ #chatView .msg{max-width:89%;font-size:12px}
+ #recentChats .recent-chat-row{min-height:70px}
+}
+
 </style>
 </head>
 <body>
