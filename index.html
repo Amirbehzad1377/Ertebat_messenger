@@ -356,6 +356,34 @@ body>header p{font-size:11px}
   color:#17212b;
 }
 
+
+/* WhatsApp-inspired responsive layout, retaining Ertebat navy/gold identity */
+body.app-open>header{display:none}
+body.app-open main{max-width:none;padding:0}
+body.app-open #status{max-width:900px;margin:6px auto}
+body.app-open #app{width:100%;max-width:900px;margin:0 auto;padding:0 10px 92px}
+#appShell{min-height:calc(100dvh - 8px);display:flex;flex-direction:column}
+#appShell .app-topbar{min-height:58px;padding:8px 10px}
+#appShell .app-topbar-title{font-size:17px}
+#appShell>.app-topbar>#profilePanel{order:2}
+#appShell .app-topbar-title{order:1}
+#appShell>.app-topbar #profileTrigger{max-width:180px}
+#appViews{flex:1}
+.app-view>.panel{border-radius:12px;margin:8px 0;padding:12px;background:#172630;border:1px solid #2c414e;box-shadow:none}
+#chatsView #recentChats .recent-chat-row{min-height:72px;padding:10px 6px;border-bottom:1px solid #2a3b46}
+#groupsView .group-row,#contactsView #users .useritem{min-height:70px;padding:10px 7px;border-radius:0;border-bottom:1px solid #2a3b46}
+#contactsView #users .useritem img{width:50px;height:50px;border-radius:50%}
+#contactsView #favoriteContacts .useritem{min-height:62px}
+#settingsView .profile-edit-menu{display:block}
+#settingsView #profileEditMenu{max-width:none}
+.app-nav{grid-template-columns:repeat(4,minmax(0,1fr));padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:#14212bfa;border-top:1px solid #80652f}
+.app-nav button{min-height:58px;font-size:11px;border-radius:10px}
+.app-nav button.active{background:#3a3020;border-color:#94743a;color:#f3d58b}
+#chatView>.panel{min-height:calc(100dvh - 150px);display:flex;flex-direction:column}
+#chatView #chatArea{display:flex;flex:1;min-height:0;flex-direction:column}
+#chatView #messages{flex:1;min-height:220px;height:auto;max-height:none;overflow-y:auto}
+#chatView .composer{position:sticky;bottom:0;padding:6px 0;background:#172630}
+@media(min-width:700px){body.app-open #app{padding-left:18px;padding-right:18px}.app-view>.panel{padding:16px}}
 </style>
 </head>
 <body>
@@ -684,6 +712,7 @@ async function registerNotificationWorker(){
 
 function showApp(user){
   currentUser = user;
+  document.body.classList.add('app-open');
   startPresence();
   $('auth').classList.add('hidden');
   $('passwordRecovery').classList.add('hidden');
@@ -698,6 +727,7 @@ function showApp(user){
 }
 
 function showLogin(){
+  document.body.classList.remove('app-open');
   if(callWatchChannel){ db.removeChannel(callWatchChannel); callWatchChannel=null; }
   if(callSignalChannel){ db.removeChannel(callSignalChannel); callSignalChannel=null; }
   $('callOverlay').classList.add('hidden');
@@ -3477,7 +3507,7 @@ $('back').onclick = ()=>{
 };
 
 
-/* Build a unified mobile-app navigation without changing feature logic. */
+/* WhatsApp-inspired navigation: chats, groups, contacts and settings. */
 (function setupProfessionalAppLayout(){
   const app=$('app');
   const profilePanel=$('myAvatar').closest('.panel');
@@ -3487,13 +3517,13 @@ $('back').onclick = ()=>{
   const favoritePanel=$('favoriteContacts').closest('.panel');
   const contactsPanel=$('users').closest('.panel');
   const chatPanel=$('chatTitle').closest('.panel');
-  if(!app || !profilePanel || !recentPanel || !groupPanel || !favoritePanel || !contactsPanel || !chatPanel) return;
+  if(!app || !profilePanel || !profileEditMenuElement || !recentPanel || !groupPanel || !favoritePanel || !contactsPanel || !chatPanel) return;
 
   const shell=document.createElement('div');
   shell.id='appShell';
   const topbar=document.createElement('div');
   topbar.className='app-topbar';
-  topbar.innerHTML='<div class="app-topbar-title"><span class="app-topbar-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.8 9h16.4M3.8 15h16.4M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5S9.6 5.9 12 3.5Z"/></svg></span><span id="appViewTitle">ارتباط</span></div>';
+  topbar.innerHTML='<div class="app-topbar-title"><span class="app-topbar-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.8 9h16.4M3.8 15h16.4M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5S9.6 5.9 12 3.5Z"/></svg></span><span id="appViewTitle">گفت‌وگوها</span></div>';
   topbar.prepend(profilePanel);
 
   const views=document.createElement('div');
@@ -3505,25 +3535,33 @@ $('back').onclick = ()=>{
     views.append(view);
     return view;
   };
-  const settingsSearchPanel=document.createElement('div');
-  settingsSearchPanel.className='panel';
-  settingsSearchPanel.innerHTML='<h3>جست‌وجوی کاربران</h3><input id="search" type="search" placeholder="جست‌وجوی کاربران...">';
-  const userSearch=settingsSearchPanel.querySelector('#search');
+
+  const contactsSearchPanel=document.createElement('div');
+  contactsSearchPanel.className='panel';
+  contactsSearchPanel.innerHTML='<h3>جست‌وجوی مخاطبین</h3><input id="search" type="search" placeholder="نام کاربر را جست‌وجو کنید...">';
+  const userSearch=contactsSearchPanel.querySelector('#search');
   userSearch.oninput=()=>{
     clearTimeout(userSearchTimer);
     userSearchTimer=setTimeout(()=>loadUsers(userSearch.value),300);
   };
-  makeView('chatsView','کاربران',[contactsPanel]);
-  const settingsView=makeView('settingsView','تنظیمات',[settingsSearchPanel,profileEditMenuElement,recentPanel,groupPanel,favoritePanel]);
+
+  makeView('chatsView','گفت‌وگوها',[recentPanel]);
+  makeView('groupsView','گروه‌ها',[groupPanel]);
+  makeView('contactsView','مخاطبین',[contactsSearchPanel,favoritePanel,contactsPanel]);
+  makeView('settingsView','تنظیمات',[profileEditMenuElement]);
+  makeView('chatView','گفت‌وگو',[chatPanel]);
+
   profileEditMenuElement.classList.remove('hidden');
   profileEditMenuElement.style.position='static';
   profileEditMenuElement.style.width='100%';
-  makeView('chatView','گفت‌وگو',[chatPanel]);
 
   const nav=document.createElement('nav');
-  nav.className='app-nav'; nav.id='appBottomNav'; nav.setAttribute('aria-label','تنظیمات برنامه');
+  nav.className='app-nav'; nav.id='appBottomNav'; nav.setAttribute('aria-label','بخش‌های پیام‌رسان');
   const navItems=[
-    ['settings','تنظیمات','<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z"/>']
+    ['chats','گفت‌وگوها','<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-4-.9L3 21l1.5-4.5a8 8 0 1 1 16.5-5Z"/>'],
+    ['groups','گروه‌ها','<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M20 8v6M17 11h6"/>'],
+    ['contacts','مخاطبین','<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M16 11h6"/>'],
+    ['settings','تنظیمات','<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.7 1.4 2.4a7 7 0 0 1 0 1.8Z"/>']
   ];
   navItems.forEach(([key,label,path])=>{
     const button=document.createElement('button');
@@ -3536,7 +3574,7 @@ $('back').onclick = ()=>{
   app.prepend(shell);
 
   let lastListView='chats';
-  const titles={chats:'کاربران',settings:'تنظیمات',chat:'گفت‌وگو'};
+  const titles={chats:'گفت‌وگوها',groups:'گروه‌ها',contacts:'مخاطبین',settings:'تنظیمات',chat:'گفت‌وگو'};
   window.setAppView=setAppView;
   function setAppView(key){
     if(key!=='chat') lastListView=key;
@@ -3556,7 +3594,6 @@ $('back').onclick = ()=>{
     setAppView(lastListView);
   };
   setAppView('chats');
-
   const iconMap={
     signup:['ثبت‌نام','M12 5v14M5 12h14'],
     login:['ورود به حساب','M10 17l5-5-5-5M15 12H3M21 3v18'],
