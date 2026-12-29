@@ -352,6 +352,7 @@ let audioRecordingGroup = null;
 let discardAudioRecording = false;
 let longPressTimer = null;
 let notificationRegistration = null;
+const persianDateTimeFormatter = new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short'});
 let callWatchChannel = null;
 let callSignalChannel = null;
 let activeCall = null;
@@ -626,6 +627,8 @@ function makeContactRow(p,isFavorite){
   const item = document.createElement('div');
   item.className = 'useritem';
   const img = document.createElement('img');
+  img.loading = 'lazy';
+  img.decoding = 'async';
   img.src = p.avatar_url || defaultAvatar;
   const info = document.createElement('div');
   info.className = 'user-info';
@@ -974,6 +977,8 @@ async function loadGroupMessages(){
         video.className = 'media-video';
         video.controls = true;
         video.playsInline = true;
+        video.preload = 'metadata';
+        video.loading = 'lazy';
         const source = document.createElement('source');
         source.src = await createPrivateMediaUrl(messageContent.slice(6));
         video.append(source);
@@ -995,7 +1000,7 @@ async function loadGroupMessages(){
       body.textContent = messageContent;
     }
     const time = document.createElement('small');
-    time.textContent = new Date(message.created_at).toLocaleString('fa-IR') +
+    time.textContent = persianDateTimeFormatter.format(new Date(message.created_at)) +
       (message.edited_at ? ' · ویرایش‌شده' : '');
     bubble.append(sender,body,time);
     bubble.addEventListener('contextmenu',e=>{
@@ -1101,6 +1106,8 @@ async function loadRecentChats(){
       item.className = 'useritem';
 
       const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.decoding = 'async';
       img.src = peer.avatar_url || defaultAvatar;
 
       const info = document.createElement('div');
@@ -1119,8 +1126,7 @@ async function loadRecentChats(){
         (preview.length > 45 ? preview.slice(0,45)+'...' : preview);
 
       const time = document.createElement('small');
-      time.textContent = new Date(msg.created_at)
-        .toLocaleString('fa-IR');
+      time.textContent = persianDateTimeFormatter.format(new Date(msg.created_at));
 
       info.append(name,detail,time);
       item.append(img,info);
@@ -1739,6 +1745,8 @@ async function loadMessages(){
         video.className = 'media-video';
         video.controls = true;
         video.playsInline = true;
+        video.preload = 'metadata';
+        video.loading = 'lazy';
         const source = document.createElement('source');
         source.src = await createPrivateMediaUrl(messageContent.slice(6));
         video.append(source);
