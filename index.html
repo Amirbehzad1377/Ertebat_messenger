@@ -53,6 +53,24 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .media-video{display:block;max-width:100%;max-height:280px;border-radius:10px;margin-top:5px}
 .file-link{display:inline-block;color:#fff;background:#405263;padding:10px;border-radius:8px;text-decoration:underline;overflow-wrap:anywhere}
 .empty{text-align:center;color:#b9c5cf;padding:20px}
+
+.call-actions{display:flex;gap:6px;align-items:center;margin-right:auto}
+.call-actions button{width:42px;height:42px;padding:0;margin:0;border-radius:50%;font-size:19px}
+.call-overlay{position:fixed;inset:0;z-index:10000;background:#071018f2;display:flex;align-items:center;justify-content:center;padding:16px}
+.call-overlay.hidden{display:none!important}
+.call-card{width:min(100%,520px);background:#1c2935;border:1px solid #d6ad50;border-radius:20px;padding:16px;text-align:center}
+.call-card h3{margin:4px 0 8px}
+.call-status{color:#e5bd63;font-size:13px;min-height:24px;margin:8px 0}
+.call-videos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.call-videos video{width:100%;height:210px;object-fit:cover;background:#080d12;border-radius:12px}
+.call-videos.audio-mode{display:none}
+.call-controls{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px}
+.call-controls button{width:auto;min-width:100px;margin:0}
+.call-controls .accept-call{background:#21865a;color:#fff}
+.call-controls .reject-call,.call-controls .hangup-call{background:#963e3e;color:#fff}
+.call-controls .muted-control{background:#405263;color:#fff}
+@media(max-width:420px){.call-videos video{height:160px}.call-actions button{width:38px;height:38px}}
+
 </style>
 </head>
 <body>
@@ -123,6 +141,10 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <div class="panel">
 <div class="topline">
 <h3 id="chatTitle">گفت‌وگو</h3>
+<div class="call-actions hidden" id="callActions">
+<button id="audioCallButton" class="secondary" type="button" title="تماس صوتی" aria-label="تماس صوتی">☎</button>
+<button id="videoCallButton" class="secondary" type="button" title="تماس تصویری" aria-label="تماس تصویری">▣</button>
+</div>
 <button id="back" class="secondary hidden">بازگشت</button>
 </div>
 <div id="conversation" class="empty">
@@ -146,6 +168,24 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </div>
 </div>
 
+
+<div id="callOverlay" class="call-overlay hidden" role="dialog" aria-modal="true" aria-label="تماس">
+  <div class="call-card">
+    <h3 id="callTitle">تماس ارتباط</h3>
+    <div id="callStatus" class="call-status">در حال آماده‌سازی تماس...</div>
+    <div id="callVideos" class="call-videos">
+      <video id="remoteCallVideo" autoplay playsinline></video>
+      <video id="localCallVideo" autoplay playsinline muted></video>
+    </div>
+    <div id="callControls" class="call-controls">
+      <button id="acceptCallButton" class="accept-call hidden" type="button">پاسخ به تماس</button>
+      <button id="rejectCallButton" class="reject-call hidden" type="button">رد تماس</button>
+      <button id="muteCallButton" class="muted-control hidden" type="button">قطع میکروفون</button>
+      <button id="cameraCallButton" class="muted-control hidden" type="button">خاموش‌کردن دوربین</button>
+      <button id="hangupCallButton" class="hangup-call hidden" type="button">پایان تماس</button>
+    </div>
+  </div>
+</div>
 </section>
 </main>
 
@@ -176,6 +216,11 @@ let presenceTimer = null;
 let selectedMessage = null;
 let longPressTimer = null;
 let notificationRegistration = null;
+let callWatchChannel = null;
+let callSignalChannel = null;
+let activeCall = null;
+let incomingCall = null;
+let pendingIceCandidates = [];
 
 const defaultAvatar =
 'https://ui-avatars.com/api/?name=Ertebat&background=405263&color=ffffff';
@@ -205,6 +250,7 @@ function showApp(user){
   loadUsers();
   loadRecentChats();
   listenMessages();
+  watchCallInvitations();
 }
 
 function showLogin(){
@@ -592,6 +638,7 @@ async function loadRecentChats(){
 function openChat(peer){
   stopTypingListener();
   activePeer = peer;
+  $('callActions').classList.remove('hidden');
   startTypingListener(peer);
 
   $('chatTitle').textContent =
@@ -1027,6 +1074,277 @@ function listenMessages(){
     .subscribe();
 }
 
+
+function setCallStatus(message){
+  if($('callStatus')) $('callStatus').textContent = message;
+}
+function callTopic(a,b){
+  return 'call:' + [a,b].sort().join(':');
+}
+function setCallVideoMode(type){
+  $('callVideos').classList.toggle('audio-mode',type === 'audio');
+}
+function showCallOverlay(title,statusText){
+  $('callTitle').textContent = title;
+  setCallStatus(statusText);
+  $('callOverlay').classList.remove('hidden');
+}
+function setCallControls({accept=false,reject=false,hangup=false,mute=false,camera=false}={}){
+  $('acceptCallButton').classList.toggle('hidden',!accept);
+  $('rejectCallButton').classList.toggle('hidden',!reject);
+  $('hangupCallButton').classList.toggle('hidden',!hangup);
+  $('muteCallButton').classList.toggle('hidden',!mute);
+  $('cameraCallButton').classList.toggle('hidden',!camera);
+}
+async function watchCallInvitations(){
+  if(callWatchChannel) await db.removeChannel(callWatchChannel);
+  callWatchChannel = db.channel('call-inbox-' + currentUser.id)
+    .on('postgres_changes',{
+      event:'INSERT',schema:'public',table:'call_invitations',
+      filter:'receiver_id=eq.' + currentUser.id
+    },payload=>handleIncomingInvitation(payload.new))
+    .on('postgres_changes',{
+      event:'UPDATE',schema:'public',table:'call_invitations',
+      filter:'caller_id=eq.' + currentUser.id
+    },payload=>handleOutgoingInvitationUpdate(payload.new))
+    .subscribe();
+}
+async function handleIncomingInvitation(invite){
+  if(!invite || invite.status !== 'pending' || activeCall || incomingCall) return;
+  if(Date.now() - new Date(invite.created_at).getTime() > 90000) return;
+  const {data:caller} = await db.from('profiles')
+    .select('id,display_name,avatar_url').eq('id',invite.caller_id).maybeSingle();
+  incomingCall = {...invite,caller};
+  const name = caller?.display_name || 'کاربر ارتباط';
+  const typeLabel = invite.call_type === 'video' ? 'تصویری' : 'صوتی';
+  setCallVideoMode(invite.call_type);
+  $('localCallVideo').srcObject = null;
+  $('remoteCallVideo').srcObject = null;
+  showCallOverlay('تماس ' + typeLabel + ' از ' + name,'این کاربر با شما تماس می‌گیرد.');
+  setCallControls({accept:true,reject:true});
+}
+async function handleOutgoingInvitationUpdate(invite){
+  if(!activeCall || activeCall.invitationId !== invite.id || activeCall.role !== 'caller') return;
+  if(invite.status === 'accepted'){
+    if(!activeCall.offerStarted) await createAndSendOffer();
+  }else if(invite.status === 'rejected'){
+    setCallStatus('مخاطب تماس را رد کرد.');
+    setTimeout(()=>finishCall(false),1200);
+  }else if(invite.status === 'cancelled'){
+    setCallStatus('تماس لغو شد.');
+    setTimeout(()=>finishCall(false),1000);
+  }
+}
+async function joinCallSignalChannel(){
+  const topic = callTopic(activeCall.peerId,currentUser.id);
+  callSignalChannel = db.channel(topic,{
+    config:{private:true,broadcast:{ack:true}}
+  });
+  callSignalChannel.on('broadcast',{event:'signal'},event=>{
+    handleCallSignal(event.payload).catch(error=>setCallStatus('خطای تماس: '+error.message));
+  });
+  await new Promise((resolve,reject)=>{
+    callSignalChannel.subscribe(state=>{
+      if(state === 'SUBSCRIBED') resolve();
+      if(state === 'CHANNEL_ERROR' || state === 'TIMED_OUT' || state === 'CLOSED'){
+        reject(new Error('اتصال امن تماس برقرار نشد: '+state));
+      }
+    });
+  });
+}
+async function sendCallSignal(kind,data){
+  if(!callSignalChannel) throw new Error('کانال تماس آماده نیست.');
+  const result = await callSignalChannel.send({
+    type:'broadcast',event:'signal',
+    payload:{callId:activeCall.invitationId,senderId:currentUser.id,kind,data}
+  });
+  if(result && result !== 'ok') throw new Error('ارسال اطلاعات تماس ناموفق بود.');
+}
+async function prepareCallMedia(type){
+  if(!navigator.mediaDevices?.getUserMedia){
+    throw new Error('مرورگر اجازه دسترسی به میکروفون و دوربین را نمی‌دهد. از نشانی امن HTTPS استفاده کنید.');
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio:true,video:type === 'video'
+  });
+  activeCall.localStream = stream;
+  $('localCallVideo').srcObject = stream;
+  $('localCallVideo').muted = true;
+  setCallVideoMode(type);
+  return stream;
+}
+function createCallPeerConnection(){
+  const pc = new RTCPeerConnection({
+    iceServers:[
+      {urls:'stun:stun.l.google.com:19302'},
+      {urls:'stun:stun1.l.google.com:19302'}
+    ]
+  });
+  activeCall.pc = pc;
+  activeCall.localStream.getTracks().forEach(track=>pc.addTrack(track,activeCall.localStream));
+  pc.ontrack = event=>{
+    const stream = event.streams && event.streams[0];
+    if(stream) $('remoteCallVideo').srcObject = stream;
+    setCallStatus('تماس برقرار است.');
+  };
+  pc.onicecandidate = event=>{
+    if(event.candidate && callSignalChannel){
+      sendCallSignal('ice',event.candidate.toJSON()).catch(error=>setCallStatus(error.message));
+    }
+  };
+  pc.onconnectionstatechange = ()=>{
+    if(pc.connectionState === 'connected') setCallStatus('تماس برقرار است.');
+    if(pc.connectionState === 'failed') setCallStatus('اتصال برقرار نشد؛ ممکن است شبکه به سرور TURN نیاز داشته باشد.');
+    if(pc.connectionState === 'disconnected') setCallStatus('ارتباط ناپایدار شده است...');
+  };
+  return pc;
+}
+async function startOutgoingCall(type){
+  if(!activePeer || activeCall || incomingCall) return;
+  if(!window.isSecureContext){
+    status('برای تماس، برنامه باید از نشانی HTTPS باز شود.');
+    return;
+  }
+  try{
+    activeCall = {
+      role:'caller',peerId:activePeer.id,peerName:activePeer.display_name || 'کاربر ارتباط',
+      type,invitationId:null,offerStarted:false,localStream:null,pc:null
+    };
+    showCallOverlay('تماس با ' + activeCall.peerName,'در حال آماده‌سازی میکروفون و دوربین...');
+    setCallControls({hangup:true});
+    await prepareCallMedia(type);
+    createCallPeerConnection();
+    await joinCallSignalChannel();
+    const {data,error} = await db.from('call_invitations').insert({
+      caller_id:currentUser.id,receiver_id:activePeer.id,call_type:type
+    }).select('id').single();
+    if(error) throw error;
+    activeCall.invitationId = data.id;
+    setCallStatus('در حال تماس با ' + activeCall.peerName + '...');
+  }catch(error){
+    status('شروع تماس ناموفق بود: '+error.message);
+    await finishCall(false);
+  }
+}
+async function acceptIncomingCall(){
+  if(!incomingCall || activeCall) return;
+  const invite = incomingCall;
+  incomingCall = null;
+  activeCall = {
+    role:'callee',peerId:invite.caller_id,peerName:invite.caller?.display_name || 'کاربر ارتباط',
+    type:invite.call_type,invitationId:invite.id,offerStarted:false,localStream:null,pc:null
+  };
+  try{
+    showCallOverlay('تماس با ' + activeCall.peerName,'برای برقراری تماس آماده می‌شویم...');
+    setCallControls({hangup:true});
+    await prepareCallMedia(activeCall.type);
+    createCallPeerConnection();
+    await joinCallSignalChannel();
+    const {error} = await db.from('call_invitations')
+      .update({status:'accepted'}).eq('id',invite.id);
+    if(error) throw error;
+    setCallStatus('تماس پذیرفته شد؛ در انتظار اتصال...');
+  }catch(error){
+    status('پاسخ به تماس ناموفق بود: '+error.message);
+    await finishCall(true);
+  }
+}
+async function rejectIncomingCall(){
+  if(!incomingCall) return;
+  const invite = incomingCall;
+  incomingCall = null;
+  await db.from('call_invitations').update({status:'rejected'}).eq('id',invite.id);
+  $('callOverlay').classList.add('hidden');
+}
+async function createAndSendOffer(){
+  if(!activeCall || activeCall.role !== 'caller' || activeCall.offerStarted) return;
+  activeCall.offerStarted = true;
+  try{
+    const offer = await activeCall.pc.createOffer();
+    await activeCall.pc.setLocalDescription(offer);
+    await sendCallSignal('offer',activeCall.pc.localDescription.toJSON());
+    setCallStatus('در حال برقراری تماس...');
+  }catch(error){
+    activeCall.offerStarted = false;
+    setCallStatus('ساخت تماس ناموفق بود: '+error.message);
+  }
+}
+async function handleCallSignal(signal){
+  if(!activeCall || !signal || signal.senderId === currentUser.id ||
+     signal.callId !== activeCall.invitationId) return;
+  if(signal.kind === 'offer' && activeCall.role === 'callee'){
+    await activeCall.pc.setRemoteDescription(new RTCSessionDescription(signal.data));
+    const answer = await activeCall.pc.createAnswer();
+    await activeCall.pc.setLocalDescription(answer);
+    await sendCallSignal('answer',activeCall.pc.localDescription.toJSON());
+    for(const candidate of pendingIceCandidates.splice(0)){
+      await activeCall.pc.addIceCandidate(new RTCIceCandidate(candidate));
+    }
+    setCallStatus('در حال اتصال به مخاطب...');
+  }else if(signal.kind === 'answer' && activeCall.role === 'caller'){
+    await activeCall.pc.setRemoteDescription(new RTCSessionDescription(signal.data));
+    for(const candidate of pendingIceCandidates.splice(0)){
+      await activeCall.pc.addIceCandidate(new RTCIceCandidate(candidate));
+    }
+    setCallStatus('در حال اتصال به مخاطب...');
+  }else if(signal.kind === 'ice'){
+    const candidate = new RTCIceCandidate(signal.data);
+    if(activeCall.pc.remoteDescription) await activeCall.pc.addIceCandidate(candidate);
+    else pendingIceCandidates.push(signal.data);
+  }else if(signal.kind === 'hangup'){
+    setCallStatus('مخاطب تماس را پایان داد.');
+    setTimeout(()=>finishCall(false),700);
+  }
+}
+async function finishCall(notifyPeer=true){
+  const call = activeCall;
+  activeCall = null;
+  pendingIceCandidates = [];
+  if(call && notifyPeer){
+    if(callSignalChannel){
+      try{
+        await callSignalChannel.send({
+          type:'broadcast',event:'signal',
+          payload:{callId:call.invitationId,senderId:currentUser.id,kind:'hangup',data:{}}
+        });
+      }catch(e){}
+    }
+    if(call.role === 'caller' && call.invitationId){
+      await db.from('call_invitations').delete().eq('id',call.invitationId);
+    }
+  }else if(call?.role === 'callee' && call.invitationId){
+    await db.from('call_invitations').delete().eq('id',call.invitationId);
+  }
+  if(call?.localStream) call.localStream.getTracks().forEach(track=>track.stop());
+  if(call?.pc) call.pc.close();
+  if(callSignalChannel){ await db.removeChannel(callSignalChannel); callSignalChannel=null; }
+  $('localCallVideo').srcObject = null;
+  $('remoteCallVideo').srcObject = null;
+  $('callOverlay').classList.add('hidden');
+  if(callWatchChannel && currentUser) watchCallInvitations();
+}
+async function toggleCallMicrophone(){
+  const track = activeCall?.localStream?.getAudioTracks()[0];
+  if(!track) return;
+  track.enabled = !track.enabled;
+  $('muteCallButton').textContent = track.enabled ? 'قطع میکروفون' : 'فعال‌کردن میکروفون';
+}
+async function toggleCallCamera(){
+  const track = activeCall?.localStream?.getVideoTracks()[0];
+  if(!track) return;
+  track.enabled = !track.enabled;
+  $('cameraCallButton').textContent = track.enabled ? 'خاموش‌کردن دوربین' : 'روشن‌کردن دوربین';
+}
+function bindCallButtons(){
+  $('audioCallButton').onclick = ()=>startOutgoingCall('audio');
+  $('videoCallButton').onclick = ()=>startOutgoingCall('video');
+  $('acceptCallButton').onclick = acceptIncomingCall;
+  $('rejectCallButton').onclick = rejectIncomingCall;
+  $('hangupCallButton').onclick = ()=>finishCall(true);
+  $('muteCallButton').onclick = toggleCallMicrophone;
+  $('cameraCallButton').onclick = toggleCallCamera;
+}
+
 async function sendChatImage(){
   if(!activePeer){
     status('ابتدا یک مخاطب انتخاب کنید.');
@@ -1216,6 +1534,7 @@ $('login').onclick = async()=>{
 };
 
 $('saveProfile').onclick = saveProfile;
+bindCallButtons();
 $('enableNotifications').onclick = enableNotifications;
 if('Notification' in window && Notification.permission === 'granted'){
   $('enableNotifications').classList.add('enabled');
@@ -1246,6 +1565,7 @@ document.addEventListener('click',e=>{
 $('back').onclick = ()=>{
   stopTypingListener();
   activePeer = null;
+  $('callActions').classList.add('hidden');
 
   $('chatArea').classList.add('hidden');
   $('conversation').classList.remove('hidden');
