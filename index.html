@@ -3794,7 +3794,7 @@ $('back').onclick = ()=>{
   };
   Object.entries(iconMap).forEach(([id,entry])=>{
     const button=$(id); if(!button || button.dataset.iconReady) return;
-    const label=button.textContent.trim()||entry[0];
+    const label=id==='attachButton'?'':(button.textContent.trim()||entry[0]);
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('fill','none');
     svg.setAttribute('stroke',iconColors[id]||'#e5bd63'); svg.setAttribute('stroke-width','2.1');
@@ -3802,8 +3802,9 @@ $('back').onclick = ()=>{
     svg.setAttribute('stroke-linecap','round'); svg.setAttribute('stroke-linejoin','round');
     const path=document.createElementNS('http://www.w3.org/2000/svg','path');
     path.setAttribute('d',entry[1]); svg.append(path);
-    const span=document.createElement('span'); span.textContent=label;
-    button.replaceChildren(svg,span); button.classList.add('app-action-button');
+    button.replaceChildren(svg);
+    if(label){const span=document.createElement('span');span.textContent=label;button.append(span);}
+    button.classList.add('app-action-button');
     button.dataset.iconReady='1';
   });
 })();
