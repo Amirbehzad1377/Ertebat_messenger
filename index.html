@@ -37,6 +37,13 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .message-menu{position:fixed;z-index:9999;display:flex;gap:5px;padding:7px;background:#1c2935;border:1px solid #d6ad50;border-radius:12px;box-shadow:0 8px 25px #0009}
 .message-menu.hidden{display:none!important}
 .message-menu button{width:auto;margin:0;padding:9px 12px;font-size:13px}
+.reaction-picker{position:fixed;z-index:10001;display:flex;gap:5px;padding:7px;background:#1c2935;border:1px solid #d6ad50;border-radius:12px;box-shadow:0 8px 25px #0009}
+.reaction-picker.hidden{display:none!important}
+.reaction-picker button{width:38px;height:38px;min-width:38px;margin:0;padding:0;background:#405263;color:white;font-size:21px;border-radius:9px}
+.reaction-picker button:active{background:#d6ad50}
+.message-reactions{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.message-reaction{width:auto;margin:0;padding:4px 8px;background:#263747;color:#fff;border:1px solid #536474;border-radius:15px;font-size:12px}
+.message-reaction.mine{border-color:#e5bd63;background:#554421}
 .message-menu .danger{background:#963e3e;color:white}
 .reply-preview{display:flex;align-items:center;gap:8px;padding:8px 10px;margin:6px 0;background:#263747;border-right:3px solid #d6ad50;border-radius:8px}
 .reply-preview.hidden{display:none!important}
@@ -165,11 +172,20 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <div id="messages"></div>
 <div id="messageMenu" class="message-menu hidden">
 <button id="replyMessage" class="secondary">پاسخ</button>
+<button id="openReactionPicker" class="secondary">واکنش</button>
 <button id="editMessage" class="secondary hidden">ویرایش</button>
 <button id="copyMessage" class="secondary">کپی</button>
 <button id="shareMessage" class="secondary">اشتراک‌گذاری</button>
 <button id="deleteForMe" class="danger">حذف برای خودم</button>
 <button id="deleteForEveryone" class="danger hidden">حذف برای همه</button>
+</div>
+<div id="reactionPicker" class="reaction-picker hidden" aria-label="انتخاب واکنش">
+  <button type="button" data-reaction="👍">👍</button>
+  <button type="button" data-reaction="❤️">❤️</button>
+  <button type="button" data-reaction="😂">😂</button>
+  <button type="button" data-reaction="😮">😮</button>
+  <button type="button" data-reaction="😢">😢</button>
+  <button type="button" data-reaction="🙏">🙏</button>
 </div>
 <div id="editPreview" class="reply-preview edit-preview hidden">
   <div id="editPreviewText" class="reply-preview-text"></div>
@@ -241,6 +257,7 @@ let presenceTimer = null;
 let selectedMessage = null;
 let replyingTo = null;
 let editingMessage = null;
+let reactionMap = new Map();
 let longPressTimer = null;
 let notificationRegistration = null;
 let callWatchChannel = null;
@@ -708,7 +725,38 @@ async function sendTypingSignal(){
 
 function hideMessageMenu(){
   $('messageMenu').classList.add('hidden');
+  $('reactionPicker').classList.add('hidden');
   selectedMessage = null;
+}
+
+function openReactionPicker(){
+  if(!selectedMessage) return;
+  const menu = $('messageMenu');
+  const picker = $('reactionPicker');
+  const rect = menu.getBoundingClientRect();
+  picker.classList.remove('hidden');
+  const left = Math.max(8,Math.min(rect.left,window.innerWidth-picker.offsetWidth-8));
+  const top = rect.top-picker.offsetHeight-7 >= 8
+    ? rect.top-picker.offsetHeight-7
+    : Math.min(window.innerHeight-picker.offsetHeight-8,rect.bottom+7);
+  picker.style.left = left+'px';
+  picker.style.top = Math.max(8,top)+'px';
+}
+
+async function applyReaction(messageId,emoji){
+  const existing = (reactionMap.get(String(messageId)) || [])
+    .find(row=>row.user_id === currentUser.id);
+  const reaction = existing?.reaction === emoji ? null : emoji;
+  const {error} = await db.from('message_reactions').upsert({
+    message_id:messageId,
+    user_id:currentUser.id,
+    reaction
+  },{onConflict:'message_id,user_id'});
+  if(error){
+    status('ثبت واکنش انجام نشد: '+error.message);
+    return;
+  }
+  await loadMessages();
 }
 
 function messagePreviewText(content){
@@ -957,6 +1005,23 @@ async function loadMessages(){
     item=>!deletedIds.has(String(item.id))
   );
   const messageById = new Map(visibleMessages.map(item=>[String(item.id),item]));
+  reactionMap = new Map();
+  const visibleIds = visibleMessages.map(item=>item.id);
+  if(visibleIds.length){
+    const {data:reactionRows,error:reactionError} = await db
+      .from('message_reactions')
+      .select('message_id,user_id,reaction')
+      .in('message_id',visibleIds);
+    if(reactionError){
+      status('واکنش‌های پیام بارگذاری نشدند: '+reactionError.message);
+    }else{
+      (reactionRows || []).filter(row=>row.reaction).forEach(row=>{
+        const key = String(row.message_id);
+        if(!reactionMap.has(key)) reactionMap.set(key,[]);
+        reactionMap.get(key).push(row);
+      });
+    }
+  }
 
   const sentIds = visibleMessages
     .filter(item=>item.sender_id === myId)
@@ -1069,6 +1134,31 @@ async function loadMessages(){
       div.append(quote);
     }
     div.append(content,time);
+    const reactions = reactionMap.get(String(item.id)) || [];
+    if(reactions.length){
+      const reactionBar = document.createElement('div');
+      reactionBar.className = 'message-reactions';
+      const grouped = new Map();
+      reactions.forEach(row=>{
+        const group = grouped.get(row.reaction) || {count:0,mine:false};
+        group.count++;
+        if(row.user_id === myId) group.mine = true;
+        grouped.set(row.reaction,group);
+      });
+      grouped.forEach((group,emoji)=>{
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'message-reaction' + (group.mine ? ' mine' : '');
+        chip.textContent = emoji + ' ' + group.count;
+        chip.title = group.mine ? 'واکنش شما؛ برای برداشتن بزنید' : 'برای واکنش زدن لمس کنید';
+        chip.addEventListener('click',e=>{
+          e.stopPropagation();
+          applyReaction(item.id,emoji);
+        });
+        reactionBar.append(chip);
+      });
+      div.append(reactionBar);
+    }
     div.addEventListener('contextmenu',e=>{
       e.preventDefault();
       showMessageMenu({id:item.id,content:item.content,sender_id:item.sender_id},e.clientX,e.clientY);
@@ -1157,6 +1247,12 @@ function listenMessages(){
     )
     .on('postgres_changes',
       {event:'*',schema:'public',table:'message_receipts'},
+      ()=>{
+        if(activePeer) loadMessages();
+      }
+    )
+    .on('postgres_changes',
+      {event:'*',schema:'public',table:'message_reactions'},
       ()=>{
         if(activePeer) loadMessages();
       }
@@ -1700,6 +1796,15 @@ $('searchRecentChats').oninput = ()=>{
   });
 };
 $('replyMessage').onclick = startReplyToSelected;
+$('openReactionPicker').onclick = openReactionPicker;
+$('reactionPicker').querySelectorAll('[data-reaction]').forEach(button=>{
+  button.onclick = ()=>{
+    if(!selectedMessage) return;
+    const messageId = selectedMessage.id;
+    hideMessageMenu();
+    applyReaction(messageId,button.dataset.reaction);
+  };
+});
 $('editMessage').onclick = startEditSelected;
 $('cancelEdit').onclick = ()=>{
   cancelEdit();
