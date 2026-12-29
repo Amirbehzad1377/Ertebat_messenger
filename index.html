@@ -2313,7 +2313,7 @@ function listenMessages(){
     .on('postgres_changes',
       {event:'*',schema:'public',table:'message_reactions'},
       ()=>{
-        if(activePeer) schedulePrivateRefresh();
+        if(activePeer) loadMessages();
       }
     )
     .on('postgres_changes',
@@ -2335,8 +2335,7 @@ function listenMessages(){
     .on('postgres_changes',
       {event:'*',schema:'public',table:'pinned_messages'},
       ()=>{
-        if(activePeer) schedulePrivateRefresh();
-        if(activeGroup) scheduleGroupRefresh();
+        if(activePeer || activeGroup) refreshPinnedMessage();
       }
     )
     .subscribe();
