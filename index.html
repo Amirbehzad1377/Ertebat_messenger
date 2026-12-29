@@ -1821,12 +1821,22 @@ function updateAudioRecordingTimer(){
 }
 
 async function startAudioRecording(){
-  if(!activePeer){ status('ابتدا یک مخاطب انتخاب کنید.'); return; }
-  if(!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined'){
-    status('ضبط صدا در این مرورگر پشتیبانی نمی‌شود. از مرورگر Chrome استفاده کنید.');
+  status('درخواست ضبط صدا ثبت شد؛ در حال بررسی میکروفون...');
+  if(!activePeer){ status('ابتدا یک مخاطب را باز کنید؛ سپس ضبط صدا را بزنید.'); return; }
+  if(!window.isSecureContext){
+    status('اتصال امن نیست. لینک اصلی https://amirbehzad1377.github.io/Ertebat_messenger/ را مستقیم در Chrome باز کنید.');
+    return;
+  }
+  if(!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function'){
+    status('این صفحه به میکروفون دسترسی ندارد. آن را مستقیم در Chrome باز کنید، نه داخل برنامه دیگر.');
+    return;
+  }
+  if(typeof MediaRecorder === 'undefined'){
+    status('مرورگر ضبط صدا را پشتیبانی نمی‌کند؛ Chrome را به‌روز کنید.');
     return;
   }
   try{
+    status('لطفاً اجازه دسترسی به میکروفون را بدهید...');
     audioStream = await navigator.mediaDevices.getUserMedia({audio:true});
     const mimeCandidates = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
     const preferredType = mimeCandidates.find(type=>MediaRecorder.isTypeSupported(type));
@@ -1889,7 +1899,7 @@ async function startAudioRecording(){
     if(audioStream){ audioStream.getTracks().forEach(track=>track.stop()); audioStream=null; }
     $('audioRecorderBar').classList.add('hidden');
     $('recordAudioButton').disabled = false;
-    status('دسترسی به میکروفون ممکن نشد: '+(error.message || error));
+    status('خطای میکروفون ('+(error.name || 'Error')+'): '+(error.message || error));
   }
 }
 
