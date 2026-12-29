@@ -138,6 +138,14 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <input id="password" type="password" placeholder="رمز عبور">
 <button id="signup">ثبت‌نام</button>
 <button id="login" class="secondary">ورود به حساب</button>
+<button id="forgotPassword" class="secondary" type="button">فراموشی رمز عبور</button>
+</section>
+
+<section id="passwordRecovery" class="panel hidden">
+<h2>تعیین رمز عبور جدید</h2>
+<p>رمز عبور جدید خود را وارد کنید.</p>
+<input id="newPassword" type="password" placeholder="رمز عبور جدید (حداقل ۶ کاراکتر)" autocomplete="new-password">
+<button id="updatePassword" type="button">ذخیره رمز جدید</button>
 </section>
 
 <section id="app" class="hidden">
@@ -430,6 +438,7 @@ function showApp(user){
   currentUser = user;
   startPresence();
   $('auth').classList.add('hidden');
+  $('passwordRecovery').classList.add('hidden');
   $('app').classList.remove('hidden');
 
   loadProfile();
@@ -469,6 +478,7 @@ function showLogin(){
   clearTimeout(forwardSearchTimer);
 
   $('app').classList.add('hidden');
+  $('passwordRecovery').classList.add('hidden');
   $('auth').classList.remove('hidden');
 
   if(channel){
@@ -2803,6 +2813,55 @@ $('login').onclick = async()=>{
   }
 };
 
+function showPasswordRecovery(){
+  $('auth').classList.add('hidden');
+  $('app').classList.add('hidden');
+  $('passwordRecovery').classList.remove('hidden');
+  $('newPassword').value = '';
+  status('لینک معتبر است. رمز عبور جدید را تعیین کنید.');
+}
+
+$('forgotPassword').onclick = async()=>{
+  const email = $('email').value.trim();
+  if(!email){
+    status('ابتدا ایمیل حساب خود را وارد کنید.');
+    $('email').focus();
+    return;
+  }
+
+  status('در حال ارسال لینک بازیابی...');
+  const {error} = await db.auth.resetPasswordForEmail(email,{
+    redirectTo:window.location.origin + window.location.pathname
+  });
+
+  if(error){
+    status('ارسال لینک انجام نشد: '+error.message);
+  }else{
+    status('اگر این ایمیل در ارتباط ثبت شده باشد، لینک بازیابی برای آن ارسال می‌شود. ایمیل خود را بررسی کنید.');
+  }
+};
+
+$('updatePassword').onclick = async()=>{
+  const password = $('newPassword').value;
+  if(password.length < 6){
+    status('رمز جدید باید حداقل ۶ کاراکتر باشد.');
+    return;
+  }
+
+  status('در حال ذخیره رمز جدید...');
+  const {data,error} = await db.auth.updateUser({password});
+
+  if(error){
+    status('تغییر رمز انجام نشد: '+error.message);
+    return;
+  }
+
+  history.replaceState(null,document.title,window.location.pathname + window.location.search);
+  $('passwordRecovery').classList.add('hidden');
+  status('رمز عبور با موفقیت تغییر کرد. وارد حساب شدید.');
+  showApp(data.user);
+};
+
 $('closeImageViewer').onclick = closeImageViewer;
 $('imageViewer').addEventListener('click',e=>{
   if(e.target === $('imageViewer')) closeImageViewer();
@@ -2942,15 +3001,19 @@ if('serviceWorker' in navigator){
   });
 }
 
-const {data:sessionData} = await db.auth.getSession();
-
-if(sessionData.session){
-  showApp(sessionData.session.user);
-}
-
 db.auth.onAuthStateChange((event,session)=>{
   if(event === 'SIGNED_OUT') showLogin();
+  if(event === 'PASSWORD_RECOVERY') showPasswordRecovery();
 });
+
+const recoveryFromUrl = new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery';
+const {data:sessionData} = await db.auth.getSession();
+
+if(recoveryFromUrl && sessionData.session){
+  showPasswordRecovery();
+}else if(sessionData.session){
+  showApp(sessionData.session.user);
+}
 }catch(error){
   const el=document.getElementById('status');
   if(el) el.textContent='خطای اجرای برنامه: '+(error.message || error);
