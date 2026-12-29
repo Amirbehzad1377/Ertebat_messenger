@@ -1065,6 +1065,7 @@ async function loadGroupMessages(){
   await Promise.all([
     warmPrivateMediaUrls(visibleGroupMessages),
     ensureProfilesLoaded(visibleGroupMessages.map(message=>message.sender_id))
+      .catch(error=>status('دریافت نام بعضی فرستندگان ناموفق بود: '+error.message))
   ]);
   if(!activeGroup || activeGroup.id !== groupId) return;
   const box = $('messages');
