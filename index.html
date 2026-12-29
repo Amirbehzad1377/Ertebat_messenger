@@ -349,7 +349,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </section>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script>
 (async()=>{
 try{
@@ -2634,56 +2634,6 @@ function bindCallButtons(){
   $('hangupCallButton').onclick = ()=>finishCall(true);
   $('muteCallButton').onclick = toggleCallMicrophone;
   $('cameraCallButton').onclick = toggleCallCamera;
-}
-
-async function sendChatImage(){
-  if(!activePeer){
-    status('ابتدا یک مخاطب انتخاب کنید.');
-    return;
-  }
-  const file = $('chatImage').files[0];
-  if(!file) return;
-  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){
-    status('فقط عکس JPG، PNG یا WEBP مجاز است.');
-    $('chatImage').value = '';
-    return;
-  }
-  if(file.size > 5 * 1024 * 1024){
-    status('حجم عکس باید کمتر از ۵ مگابایت باشد.');
-    $('chatImage').value = '';
-    return;
-  }
-
-  status('در حال بارگذاری عکس...');
-  const ext = file.type === 'image/jpeg' ? 'jpg' :
-    file.type === 'image/png' ? 'png' : 'webp';
-  const path = currentUser.id + '/' + Date.now() + '-' +
-    Math.random().toString(36).slice(2) + '.' + ext;
-
-  const {error:uploadError} = await db.storage
-    .from('chat-images')
-    .upload(path,file,{contentType:file.type,upsert:false});
-
-  if(uploadError){
-    status('خطا در بارگذاری عکس: '+uploadError.message);
-    return;
-  }
-
-  const {error} = await db.from('Messages').insert({
-    sender_id:currentUser.id,
-    receiver_id:activePeer.id,
-    content:'IMAGE:STORAGE:chat-images/' + path
-  });
-
-  if(error){
-    status('عکس بارگذاری شد اما ارسال پیام ناموفق بود: '+error.message);
-    return;
-  }
-
-  $('chatImage').value = '';
-  status('عکس ارسال شد.');
-  await loadMessages();
-  await loadRecentChats();
 }
 
 async function sendChatMedia(){
