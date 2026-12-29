@@ -125,6 +125,8 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 
 .call-actions{display:flex;gap:6px;align-items:center;margin-right:auto}
 .call-actions button{width:42px;height:42px;padding:0;margin:0;border-radius:50%;font-size:19px}
+.call-actions:not(.expanded) #audioCallButton,.call-actions:not(.expanded) #videoCallButton{display:none}
+.call-actions.expanded{padding:4px 6px;border:1px solid #d6ad50;border-radius:24px;background:#1c2935}
 .call-overlay{position:fixed;inset:0;z-index:10000;background:#071018f2;display:flex;align-items:center;justify-content:center;padding:16px}
 .call-overlay.hidden{display:none!important}
 .call-card{width:min(100%,520px);background:#1c2935;border:1px solid #d6ad50;border-radius:20px;padding:16px;text-align:center}
@@ -429,8 +431,9 @@ body>header p{font-size:11px}
 <h3 id="chatTitle">گفت‌وگو</h3>
 <button id="manageGroupAdmins" class="contact-action secondary hidden" type="button">مدیریت مدیران</button>
 <div class="call-actions hidden" id="callActions">
-<button id="audioCallButton" class="secondary" type="button" title="تماس صوتی" aria-label="تماس صوتی">☎</button>
-<button id="videoCallButton" class="secondary" type="button" title="تماس تصویری" aria-label="تماس تصویری">▣</button>
+<button id="callMenuToggle" class="secondary" type="button" title="تماس‌ها" aria-label="نمایش گزینه‌های تماس" aria-expanded="false">☎</button>
+<button id="audioCallButton" class="secondary hidden" type="button" title="تماس صوتی" aria-label="تماس صوتی">☎</button>
+<button id="videoCallButton" class="secondary hidden" type="button" title="تماس تصویری" aria-label="تماس تصویری">▣</button>
 </div>
 <button id="back" class="secondary hidden">بازگشت</button>
 </div>
@@ -2830,8 +2833,21 @@ async function toggleCallCamera(){
   $('cameraCallButton').textContent = track.enabled ? 'خاموش‌کردن دوربین' : 'روشن‌کردن دوربین';
 }
 function bindCallButtons(){
-  $('audioCallButton').onclick = ()=>startOutgoingCall('audio');
-  $('videoCallButton').onclick = ()=>startOutgoingCall('video');
+  $('callMenuToggle').onclick = ()=>{
+    const actions = $('callActions');
+    const expanded = actions.classList.toggle('expanded');
+    $('callMenuToggle').setAttribute('aria-expanded',String(expanded));
+  };
+  $('audioCallButton').onclick = ()=>{
+    $('callActions').classList.remove('expanded');
+    $('callMenuToggle').setAttribute('aria-expanded','false');
+    startOutgoingCall('audio');
+  };
+  $('videoCallButton').onclick = ()=>{
+    $('callActions').classList.remove('expanded');
+    $('callMenuToggle').setAttribute('aria-expanded','false');
+    startOutgoingCall('video');
+  };
   $('acceptCallButton').onclick = acceptIncomingCall;
   $('rejectCallButton').onclick = rejectIncomingCall;
   $('hangupCallButton').onclick = ()=>finishCall(true);
