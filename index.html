@@ -28,6 +28,13 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .useritem{display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid #405263;cursor:pointer}
 .useritem:last-child{border:0}
 .useritem img{width:45px;height:45px;border-radius:50%;object-fit:cover;background:#405263}
+.recent-chat-row{gap:10px}
+.recent-chat-main{flex:1;min-width:0}
+.recent-chat-main strong,.recent-chat-main small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent-chat-meta{display:flex;flex-direction:column;align-items:flex-end;gap:7px;flex-shrink:0}
+.recent-chat-time{color:#b9c5cf;font-size:10px;white-space:nowrap}
+.unread-badge{min-width:21px;height:21px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:12px;background:#d6ad50;color:#17212b;font-size:11px;font-weight:bold}
+.unread-badge.hidden{display:none!important}
 .useritem .user-info{flex:1;min-width:0}
 .contact-action{width:auto;min-width:42px;padding:8px 10px;margin:0;font-size:12px;white-space:nowrap}
 .useritem strong{display:block;color:white}
@@ -1137,45 +1144,59 @@ async function loadRecentChats(){
   if(!currentUser) return;
 
   try{
+    const userId = currentUser.id;
     const {data:recentMessages,error} = await db
       .from('Messages')
       .select('id,sender_id,receiver_id,content,created_at')
       .or(
-        `sender_id.eq.${currentUser.id},receiver_id.eq.${currentUser.id}`
+        `sender_id.eq.${userId},receiver_id.eq.${userId}`
       )
       .order('created_at',{ascending:false})
       .limit(500);
 
     if(error) throw error;
+    if(!currentUser || currentUser.id !== userId) return;
 
     const allMessages = recentMessages || [];
     const [,deletedIds] = await Promise.all([
       saveReceipts(allMessages,'delivered'),
       getDeletedIds(allMessages.map(message=>message.id))
     ]);
+    const visibleMessages = allMessages.filter(msg=>!deletedIds.has(String(msg.id)));
     const latest = new Map();
 
-    allMessages.forEach(msg=>{
-      if(deletedIds.has(String(msg.id))) return;
-
-      const peerId = msg.sender_id === currentUser.id
-        ? msg.receiver_id
-        : msg.sender_id;
-
-      if(!latest.has(peerId)){
-        latest.set(peerId,msg);
-      }
+    visibleMessages.forEach(msg=>{
+      const peerId = msg.sender_id === userId ? msg.receiver_id : msg.sender_id;
+      if(!latest.has(peerId)) latest.set(peerId,msg);
     });
 
+    const ids = [...latest.keys()];
     $('recentChats').replaceChildren();
 
-    const ids = [...latest.keys()];
-
     if(!ids.length){
-      $('recentChats').innerHTML =
-        '<p class="empty">هنوز گفت‌وگویی ندارید.</p>';
+      $('recentChats').innerHTML = '<p class="empty">هنوز گفت‌وگویی ندارید.</p>';
       return;
     }
+
+    const incomingIds = visibleMessages
+      .filter(msg=>msg.receiver_id === userId)
+      .map(msg=>msg.id);
+    let readIds = new Set();
+    if(incomingIds.length){
+      const {data:readRows,error:readError} = await db.from('message_receipts')
+        .select('message_id')
+        .eq('user_id',userId)
+        .eq('status','read')
+        .in('message_id',incomingIds);
+      if(readError) throw readError;
+      readIds = new Set((readRows || []).map(row=>String(row.message_id)));
+    }
+
+    const unreadByPeer = new Map();
+    visibleMessages.forEach(msg=>{
+      if(msg.receiver_id !== userId || readIds.has(String(msg.id))) return;
+      unreadByPeer.set(msg.sender_id,(unreadByPeer.get(msg.sender_id) || 0)+1);
+    });
 
     const now=Date.now();
     const staleIds=ids.filter(id=>{
@@ -1190,6 +1211,8 @@ async function loadRecentChats(){
       if(userError) throw userError;
       cacheProfiles(users);
     }
+    if(!currentUser || currentUser.id !== userId) return;
+
     const userMap = new Map(ids.map(id=>[
       id,
       profileCache.get(id) || {id,display_name:'کاربر ارتباط',avatar_url:null}
@@ -1197,44 +1220,50 @@ async function loadRecentChats(){
 
     ids.forEach(id=>{
       const msg = latest.get(id);
-
       const peer = userMap.get(id) || {
-        id,
-        display_name:'کاربر ارتباط',
-        avatar_url:null
+        id,display_name:'کاربر ارتباط',avatar_url:null
       };
 
       const item = document.createElement('div');
-      item.className = 'useritem';
+      item.className = 'useritem recent-chat-row';
 
       const img = document.createElement('img');
       img.loading = 'lazy';
       img.decoding = 'async';
       img.src = peer.avatar_url || defaultAvatar;
+      img.alt = '';
 
       const info = document.createElement('div');
+      info.className = 'recent-chat-main';
 
       const name = document.createElement('strong');
       name.textContent = peer.display_name || 'کاربر ارتباط';
 
       const detail = document.createElement('small');
       const preview = String(msg.content || '');
-      item.dataset.search = ((peer.display_name || 'کاربر ارتباط') + ' ' + preview).toLowerCase();
+      item.dataset.search = ((peer.display_name || 'کاربر ارتباط') + ' ' + messagePreviewText(preview)).toLowerCase();
+      detail.textContent = messagePreviewText(preview);
 
-      detail.textContent = preview === 'DELETED_FOR_EVERYONE' ? 'این پیام حذف شده است' :
-        preview.startsWith('IMAGE:') ? '📷 عکس' :
-        preview.startsWith('VIDEO:') ? '🎬 فیلم' :
-        preview.startsWith('FILE:') ? '📎 فایل' :
-        (preview.length > 45 ? preview.slice(0,45)+'...' : preview);
+      info.append(name,detail);
 
+      const meta = document.createElement('div');
+      meta.className = 'recent-chat-meta';
       const time = document.createElement('small');
+      time.className = 'recent-chat-time';
       time.textContent = persianDateTimeFormatter.format(new Date(msg.created_at));
+      meta.append(time);
 
-      info.append(name,detail,time);
-      item.append(img,info);
+      const unreadCount = unreadByPeer.get(id) || 0;
+      if(unreadCount){
+        const badge = document.createElement('span');
+        badge.className = 'unread-badge';
+        badge.textContent = unreadCount > 99 ? '۹۹+' : new Intl.NumberFormat('fa-IR').format(unreadCount);
+        badge.setAttribute('aria-label',unreadCount+' پیام خوانده‌نشده');
+        meta.append(badge);
+      }
 
+      item.append(img,info,meta);
       item.addEventListener('click',()=>openChat(peer));
-
       $('recentChats').append(item);
     });
 
@@ -1242,7 +1271,6 @@ async function loadRecentChats(){
     status('خطا در گفت‌وگوهای اخیر: '+error.message);
   }
 }
-
 function openChat(peer){
   resetMessageSearch();
   stopTypingListener();
