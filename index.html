@@ -506,6 +506,23 @@ input:focus{outline:2px solid #b18b42;outline-offset:1px}
  #recentChats .recent-chat-row{min-height:70px}
 }
 
+
+/* Compact colorful icons across every action and navigation item */
+.app-action-button{gap:6px!important}
+.app-action-button svg{width:15px!important;height:15px!important;min-width:15px;stroke-width:2.1}
+.app-action-button span{font-size:12px}
+.app-color-icon{filter:drop-shadow(0 1px 2px currentColor)}
+.app-nav button svg{width:19px!important;height:19px!important;stroke-width:2}
+.app-topbar-mark svg{width:19px;height:19px}
+#chatView .topline button svg,#chatView .call-actions button svg{width:16px;height:16px}
+#chatView .composer button svg{width:17px;height:17px;stroke-width:2.1}
+.message-menu button svg,.reaction-picker button svg{width:15px;height:15px}
+#settingsView button svg,.profile-edit-menu button svg{width:15px;height:15px}
+#chatView .composer button{width:39px;height:39px;min-width:39px}
+#chatView .composer #send{width:41px;height:41px;min-width:41px}
+.app-nav button{gap:3px}
+.app-nav button span{font-size:10px}
+
 </style>
 </head>
 <body>
@@ -3762,12 +3779,26 @@ $('back').onclick = ()=>{
     cameraCallButton:['خاموش‌کردن دوربین','M3 6h12v12H3z M15 10l6-3v10l-6-3z'],
     hangupCallButton:['پایان تماس','M3 16c5-5 13-5 18 0l-2 4-5-2-1-3h-2l-1 3-5 2z']
   };
+  const iconColors={
+    signup:'#42c98a',login:'#62b5f5',forgotPassword:'#d6a6ff',updatePassword:'#42c98a',logout:'#ff7777',
+    choosePhoto:'#69b8ff',saveProfile:'#48d6a0',createGroupButton:'#55c7e8',manageGroupAdmins:'#e8bd62',
+    audioCallButton:'#54d69b',videoCallButton:'#68baff',back:'#d2b8ff',loadMoreUsers:'#65c8ed',loadOlderMessages:'#65c8ed',
+    send:'#54d69b',attachButton:'#e9bd62',recordAudioButton:'#ff8d9d',messageSearchPrev:'#c3a3ff',messageSearchNext:'#c3a3ff',
+    unpinPinnedMessage:'#e8bd62',pinMessage:'#e8bd62',replyMessage:'#65c8ed',openReactionPicker:'#ffbd67',
+    forwardMessage:'#65c8ed',editMessage:'#e8bd62',copyMessage:'#8eb7ff',shareMessage:'#65c8ed',
+    deleteForMe:'#ff9a79',deleteForEveryone:'#ff6f79',cancelEdit:'#ff8c8c',cancelReply:'#ff8c8c',
+    sendAudioRecording:'#54d69b',cancelAudioRecording:'#ff8585',saveGroupButton:'#54d69b',
+    cancelGroupCreate:'#ff8585',saveGroupAdmins:'#54d69b',cancelGroupAdmins:'#ff8585',cancelForward:'#ff8585',
+    closeImageViewer:'#ffffff',acceptCallButton:'#54d69b',rejectCallButton:'#ff7777',
+    muteCallButton:'#e8bd62',cameraCallButton:'#68baff',hangupCallButton:'#ff646e'
+  };
   Object.entries(iconMap).forEach(([id,entry])=>{
     const button=$(id); if(!button || button.dataset.iconReady) return;
     const label=button.textContent.trim()||entry[0];
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('fill','none');
-    svg.setAttribute('stroke','currentColor'); svg.setAttribute('stroke-width','1.8');
+    svg.setAttribute('stroke',iconColors[id]||'#e5bd63'); svg.setAttribute('stroke-width','2.1');
+    svg.classList.add('app-color-icon');
     svg.setAttribute('stroke-linecap','round'); svg.setAttribute('stroke-linejoin','round');
     const path=document.createElementNS('http://www.w3.org/2000/svg','path');
     path.setAttribute('d',entry[1]); svg.append(path);
