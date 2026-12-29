@@ -146,6 +146,13 @@ body:has(#app:not(.hidden))>header{display:none}
 main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 #status{margin:8px 4px;padding:8px 12px;border-radius:12px;background:#172b3b;border:1px solid #28485f;color:#c9e8f7}
 #app{position:relative;min-height:calc(100dvh - 20px);padding-bottom:86px}
+#appTopbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:12px 14px;background:linear-gradient(110deg,#1b3447,#102231);border:1px solid rgba(101,199,255,.2);border-radius:18px;box-shadow:0 8px 24px #0002}
+#appTopbar .profile{gap:11px;cursor:pointer;min-width:0}
+#appTopbar .profile .avatar{width:48px;height:48px;border:2px solid #d6ad50;padding:2px}
+#appTopbar .profile strong{display:block;color:#fff;font-size:15px}
+#appTopbar .profile small{display:block;margin-top:4px;color:#91a9ba;font-size:11px}
+#appTopbar .bell-button{flex:0 0 42px}
+#app.chat-open #appTopbar{display:none}
 #app>.panel[data-app-tab]{display:none;margin:0 0 12px;padding:16px 14px;background:linear-gradient(155deg,#172b3b,#101f2c);border:1px solid rgba(101,199,255,.13);border-radius:18px;box-shadow:0 8px 28px #0002}
 #app>.panel.active-tab{display:block}
 #app>.panel h3{margin:4px 0 14px;color:#f0d28e;font-size:17px}
@@ -259,17 +266,21 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 
 <section id="app" class="hidden">
 
-<div class="panel" id="profilePanel">
-<div class="topline">
-<div class="profile">
+<div id="appTopbar">
+<div class="profile" id="profileShortcut" role="button" tabindex="0" aria-label="باز کردن پروفایل">
 <img id="myAvatar" class="avatar" alt="عکس پروفایل">
 <div>
 <strong id="myName">کاربر ارتباط</strong>
 <small>پروفایل من</small>
 </div>
 </div>
-<div class="profile-actions">
 <button id="enableNotifications" class="secondary bell-button" type="button" aria-label="اعلان‌ها" title="فعال‌سازی اعلان پیام جدید">🔔</button>
+</div>
+
+<div class="panel" id="profilePanel">
+<div class="topline">
+<div><strong>تنظیمات پروفایل</strong></div>
+<div class="profile-actions">
 <button id="logout" class="secondary">خروج</button>
 </div>
 </div>
@@ -596,6 +607,15 @@ function setupAppNavigation(){
         $('app').dataset.activeTab=target;
         window.scrollTo({top:0,behavior:'smooth'});
       });
+    });
+  }
+  const profileShortcut=$('profileShortcut');
+  if(profileShortcut && !profileShortcut.dataset.bound){
+    profileShortcut.dataset.bound='1';
+    const openProfile=()=>nav?.querySelector('[data-tab-target="settings"]')?.click();
+    profileShortcut.addEventListener('click',openProfile);
+    profileShortcut.addEventListener('keydown',event=>{
+      if(event.key==='Enter' || event.key===' '){event.preventDefault();openProfile();}
     });
   }
   const initial=$('app').dataset.activeTab || 'chats';
