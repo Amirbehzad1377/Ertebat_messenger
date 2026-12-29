@@ -3354,15 +3354,10 @@ document.addEventListener('keydown',e=>{
 
 $('saveProfile').onclick = saveProfile;
 $('profileTrigger').onclick = ()=>{
-  const menu=$('profileEditMenu');
-  menu.classList.toggle('hidden');
-  $('profileTrigger').setAttribute('aria-expanded',String(!menu.classList.contains('hidden')));
+  if(window.setAppView) window.setAppView('settings');
+  $('profileEditMenu').classList.remove('hidden');
+  $('profileTrigger').setAttribute('aria-expanded','true');
 };
-document.addEventListener('click',e=>{
-  if(!$('profileEditMenu').contains(e.target) && !$('profileTrigger').contains(e.target)){
-    $('profileEditMenu').classList.add('hidden');
-  }
-});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape') $('profileEditMenu').classList.add('hidden');
 });
