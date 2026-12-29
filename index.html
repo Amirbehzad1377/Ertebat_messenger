@@ -1105,8 +1105,8 @@ async function loadGroupMessages(){
     messageFragment.append(bubble);
   }
   box.append(messageFragment);
-  updateMessageSearch();
   box.scrollTop = box.scrollHeight;
+  updateMessageSearch();
 }
 
 function renderUsers(){
@@ -1990,13 +1990,13 @@ async function loadMessages(){
     messageFragment.append(div);
   }
   messageBox.append(messageFragment);
-  updateMessageSearch();
 
   if(loadingOlderMessages){
     messageBox.scrollTop = previousScrollTop + (messageBox.scrollHeight - previousScrollHeight);
   }else{
     messageBox.scrollTop = messageBox.scrollHeight;
   }
+  updateMessageSearch();
 }
 
 async function enableNotifications(){
