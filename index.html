@@ -572,7 +572,15 @@ const SUPABASE_URL =
 const SUPABASE_KEY =
 'sb_publishable_eAQbPSsHW-hvaPiYEqcRZg_9r957cxk';
 
-const db = createClient(SUPABASE_URL,SUPABASE_KEY);
+const db = createClient(SUPABASE_URL,SUPABASE_KEY,{
+  auth:{
+    persistSession:true,
+    autoRefreshToken:true,
+    detectSessionInUrl:true,
+    storage:window.localStorage,
+    storageKey:'sb-jrckdselbbedvseeamch-auth-token'
+  }
+});
 const $ = id => document.getElementById(id);
 
 let currentUser = null;
@@ -3641,9 +3649,12 @@ db.auth.onAuthStateChange((event,session)=>{
 });
 
 const recoveryFromUrl = new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery';
-const {data:sessionData} = await db.auth.getSession();
+const {data:sessionData,error:sessionError} = await db.auth.getSession();
 
-if(recoveryFromUrl && sessionData.session){
+if(sessionError){
+  console.error('Session restore failed:',sessionError);
+  status('بازیابی ورود با خطا روبه‌رو شد: '+sessionError.message);
+}else if(recoveryFromUrl && sessionData.session){
   showPasswordRecovery();
 }else if(sessionData.session){
   showApp(sessionData.session.user);
