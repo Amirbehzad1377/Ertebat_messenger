@@ -906,6 +906,7 @@ async function loadGroupMessages(){
     db.from('group_message_deletions')
       .select('group_message_id,user_id,scope')
       .eq('group_id',groupId)
+      .or('scope.eq.everyone,user_id.eq.'+currentUser.id)
   ]);
   if(error){
     status('خطا در دریافت پیام‌های گروه: '+error.message);
@@ -917,14 +918,18 @@ async function loadGroupMessages(){
   }
   if(!activeGroup || activeGroup.id !== groupId) return;
   (data || []).reverse();
-  await warmPrivateMediaUrls(data || []);
-  if(!activeGroup || activeGroup.id !== groupId) return;
   const deletedForEveryone = new Set((deletionRows || [])
     .filter(row=>row.scope === 'everyone')
     .map(row=>String(row.group_message_id)));
   const hiddenForMe = new Set((deletionRows || [])
     .filter(row=>row.scope === 'me' && row.user_id === currentUser.id)
     .map(row=>String(row.group_message_id)));
+  const visibleGroupMessages = (data || []).filter(message=>
+    !hiddenForMe.has(String(message.id)) &&
+    !deletedForEveryone.has(String(message.id))
+  );
+  await warmPrivateMediaUrls(visibleGroupMessages);
+  if(!activeGroup || activeGroup.id !== groupId) return;
   const box = $('messages');
   box.replaceChildren();
   const messageFragment = document.createDocumentFragment();
