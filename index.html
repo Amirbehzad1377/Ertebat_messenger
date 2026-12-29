@@ -146,11 +146,14 @@ body:has(#app:not(.hidden))>header{display:none}
 main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 #status{margin:8px 4px;padding:8px 12px;border-radius:12px;background:#172b3b;border:1px solid #28485f;color:#c9e8f7}
 #app{position:relative;min-height:calc(100dvh - 20px);padding-bottom:86px}
-#appTopbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:12px 14px;background:linear-gradient(110deg,#1b3447,#102231);border:1px solid rgba(101,199,255,.2);border-radius:18px;box-shadow:0 8px 24px #0002}
-#appTopbar .profile{gap:11px;cursor:pointer;min-width:0}
-#appTopbar .profile .avatar{width:48px;height:48px;border:2px solid #d6ad50;padding:2px}
-#appTopbar .profile strong{display:block;color:#fff;font-size:15px}
-#appTopbar .profile small{display:block;margin-top:4px;color:#91a9ba;font-size:11px}
+#appTopbar{display:flex;direction:rtl;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:10px 14px;background:linear-gradient(110deg,#1b3447,#102231);border:1px solid rgba(101,199,255,.2);border-radius:18px;box-shadow:0 8px 24px #0002;min-height:72px}
+#appTopbar .app-brand{display:flex;align-items:center;gap:10px;min-width:0}
+#appTopbar .app-brand-icon{width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid #d6ad50;padding:2px;background:#101820;box-shadow:0 0 12px #d6ad5033}
+#appTopbar .app-brand strong{color:#f0d28e;font-size:20px;letter-spacing:.2px}
+#appTopbar .topbar-actions{display:flex;align-items:center;gap:10px}
+#appTopbar .profile{display:flex;align-items:center;justify-content:center;cursor:pointer;min-width:46px;min-height:46px;border-radius:50%;outline-offset:3px}
+#appTopbar .profile .avatar{display:block;width:46px;height:46px;border:2px solid #d6ad50;padding:2px;border-radius:50%;object-fit:cover}
+#appTopbar .profile-name-accessible{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 #appTopbar .bell-button{flex:0 0 42px}
 #app.chat-open #appTopbar{display:none}
 #app>.panel[data-app-tab]{display:none;margin:0 0 12px;padding:16px 14px;background:linear-gradient(155deg,#172b3b,#101f2c);border:1px solid rgba(101,199,255,.13);border-radius:18px;box-shadow:0 8px 28px #0002}
@@ -267,14 +270,17 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 <section id="app" class="hidden">
 
 <div id="appTopbar">
+<div class="app-brand">
+<img src="./icon.svg" alt="آیکن ارتباط" class="app-brand-icon">
+<strong>ارتباط</strong>
+</div>
+<div class="topbar-actions">
+<button id="enableNotifications" class="secondary bell-button" type="button" aria-label="اعلان‌ها" title="فعال‌سازی اعلان پیام جدید">🔔</button>
 <div class="profile" id="profileShortcut" role="button" tabindex="0" aria-label="باز کردن پروفایل">
 <img id="myAvatar" class="avatar" alt="عکس پروفایل">
-<div>
-<strong id="myName">کاربر ارتباط</strong>
-<small>پروفایل من</small>
+<span id="myName" class="profile-name-accessible">کاربر ارتباط</span>
 </div>
 </div>
-<button id="enableNotifications" class="secondary bell-button" type="button" aria-label="اعلان‌ها" title="فعال‌سازی اعلان پیام جدید">🔔</button>
 </div>
 
 <div class="panel" id="profilePanel">
