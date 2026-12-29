@@ -1045,9 +1045,10 @@ async function loadRecentChats(){
     if(error) throw error;
 
     const allMessages = recentMessages || [];
-    await saveReceipts(allMessages,'delivered');
-
-    const deletedIds = await getDeletedIds();
+    const [,deletedIds] = await Promise.all([
+      saveReceipts(allMessages,'delivered'),
+      getDeletedIds()
+    ]);
     const latest = new Map();
 
     allMessages.forEach(msg=>{
@@ -1588,12 +1589,14 @@ async function loadMessages(){
 
   $('loadOlderMessages').classList.toggle('hidden',(data || []).length < messageHistoryLimit);
   data.reverse();
-  await saveReceipts((data || []).filter(item=>item.receiver_id === myId),'read');
 
   let deletedIds;
-
   try{
-    deletedIds = await getDeletedIds();
+    const [,deletions] = await Promise.all([
+      saveReceipts((data || []).filter(item=>item.receiver_id === myId),'read'),
+      getDeletedIds()
+    ]);
+    deletedIds = deletions;
   }catch(err){
     status('خطا در دریافت حذف‌ها: '+err.message);
     return;
@@ -1610,43 +1613,43 @@ async function loadMessages(){
   const messageById = new Map(visibleMessages.map(item=>[String(item.id),item]));
   reactionMap = new Map();
   const visibleIds = visibleMessages.map(item=>item.id);
-  if(visibleIds.length){
-    const {data:reactionRows,error:reactionError} = await db
-      .from('message_reactions')
-      .select('message_id,user_id,reaction')
-      .in('message_id',visibleIds);
-    if(reactionError){
-      status('واکنش‌های پیام بارگذاری نشدند: '+reactionError.message);
-    }else{
-      (reactionRows || []).filter(row=>row.reaction).forEach(row=>{
-        const key = String(row.message_id);
-        if(!reactionMap.has(key)) reactionMap.set(key,[]);
-        reactionMap.get(key).push(row);
-      });
-    }
-  }
-
   const sentIds = visibleMessages
     .filter(item=>item.sender_id === myId)
     .map(item=>item.id);
+  const reactionQuery = visibleIds.length
+    ? db.from('message_reactions')
+        .select('message_id,user_id,reaction')
+        .in('message_id',visibleIds)
+    : Promise.resolve({data:[],error:null});
+  const receiptQuery = sentIds.length
+    ? db.from('message_receipts')
+        .select('message_id,status')
+        .eq('user_id',peerId)
+        .in('message_id',sentIds)
+    : Promise.resolve({data:[],error:null});
+  const [
+    {data:reactionRows,error:reactionError},
+    {data:receiptData,error:receiptError}
+  ] = await Promise.all([reactionQuery,receiptQuery]);
+
+  if(reactionError){
+    status('واکنش‌های پیام بارگذاری نشدند: '+reactionError.message);
+  }else{
+    (reactionRows || []).filter(row=>row.reaction).forEach(row=>{
+      const key = String(row.message_id);
+      if(!reactionMap.has(key)) reactionMap.set(key,[]);
+      reactionMap.get(key).push(row);
+    });
+  }
 
   const receiptMap = new Map();
-
-  if(sentIds.length){
-    const {data:receiptData,error:receiptError} = await db
-      .from('message_receipts')
-      .select('message_id,status')
-      .eq('user_id',peerId)
-      .in('message_id',sentIds);
-
-    if(!receiptError){
-      (receiptData || []).forEach(receipt=>{
-        const previous = receiptMap.get(String(receipt.message_id));
-        if(!previous || receipt.status === 'read'){
-          receiptMap.set(String(receipt.message_id),receipt.status);
-        }
-      });
-    }
+  if(!receiptError){
+    (receiptData || []).forEach(receipt=>{
+      const previous = receiptMap.get(String(receipt.message_id));
+      if(!previous || receipt.status === 'read'){
+        receiptMap.set(String(receipt.message_id),receipt.status);
+      }
+    });
   }
 
   if(!visibleMessages.length){
