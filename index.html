@@ -523,6 +523,29 @@ input:focus{outline:2px solid #b18b42;outline-offset:1px}
 .app-nav button{gap:3px}
 .app-nav button span{font-size:10px}
 
+
+/* WhatsApp-inspired profile/settings screen */
+#settingsView{padding-top:10px}
+#settingsView .wa-settings-profile{display:flex;align-items:center;gap:14px;padding:18px 15px;margin:0 0 14px;border:1px solid #344a57;border-radius:17px;background:linear-gradient(120deg,#223845,#182a35);box-shadow:0 5px 18px #0003}
+#settingsView .wa-settings-avatar{width:62px;height:62px;flex:0 0 62px;border-radius:50%;overflow:hidden;border:2px solid #d8b15e;background:#304653}
+#settingsView .wa-settings-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+#settingsView .wa-settings-profile-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+#settingsView .wa-settings-profile-copy strong{font-size:16px;color:#f4f6f7}
+#settingsView .wa-settings-profile-copy small{font-size:11px;color:#aebdc6}
+#settingsView .wa-settings-chevron{font-size:27px;color:#d8b15e}
+#settingsView #profileEditMenu{display:flex;flex-direction:column;gap:10px;padding:15px;border:1px solid #304653;border-radius:17px;background:#172630}
+#settingsView #profileEditMenu .profile-edit-heading{margin:-2px -2px 5px;padding:4px 2px 12px;border:0;border-bottom:1px solid #304653;font-size:14px;font-weight:700;color:#e5bd63}
+#settingsView #profileEditMenu label{margin:4px 2px 0;font-size:12px;color:#aebdc6}
+#settingsView #profileEditMenu input:not([type=file]){min-height:46px;padding:0 13px;border:1px solid #3a505d;border-radius:12px;background:#203541;color:#f2f5f6}
+#settingsView #profileEditMenu input[type=file]{font-size:11px;color:#aebdc6}
+#settingsView #profileEditMenu button{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:10px;min-height:49px;padding:0 13px;border:1px solid #304653;border-radius:12px;background:#203541;color:#edf2f5;font-size:13px;text-align:right}
+#settingsView #profileEditMenu button:before{content:"";display:inline-flex;width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:var(--settings-icon-color,#e5bd63);box-shadow:0 0 9px color-mix(in srgb,var(--settings-icon-color,#e5bd63),transparent 55%)}
+#settingsView #profileEditMenu #saveProfile{justify-content:center;background:#344b59;border-color:#5a6e78;color:#f5d992}
+#settingsView #profileEditMenu #saveProfile:before{display:none}
+#settingsView #profileEditMenu #logout{color:#ffaaaa;background:#3b292d;border-color:#694047}
+#settingsView #profileEditMenu .profile-settings-divider{height:1px;margin:4px 0;background:#304653}
+#settingsView #profileEditMenu #enableNotifications{color:#e9d39e}
+
 </style>
 </head>
 <body>
@@ -3688,6 +3711,36 @@ $('back').onclick = ()=>{
   makeView('groupsView','گروه‌ها',[groupPanel]);
   makeView('contactsView','مخاطبین',[contactsSearchPanel,favoritePanel,contactsPanel]);
   makeView('settingsView','تنظیمات',[profileEditMenuElement]);
+  /* WhatsApp-like profile settings screen, reusing existing functional controls */
+  const settingsView=document.getElementById('settingsView');
+  const settingsProfileCard=document.createElement('div');
+  settingsProfileCard.className='wa-settings-profile';
+  settingsProfileCard.innerHTML='<div class="wa-settings-avatar"></div><div class="wa-settings-profile-copy"><strong></strong><small>پروفایل من</small></div><span class="wa-settings-chevron">‹</span>';
+  settingsProfileCard.querySelector('.wa-settings-avatar').append(document.getElementById('myAvatar').cloneNode(true));
+  settingsProfileCard.querySelector('.wa-settings-profile-copy strong').textContent=document.getElementById('myName').textContent;
+  settingsView.prepend(settingsProfileCard);
+  const syncSettingsProfile=()=>{
+    const avatar=document.getElementById('myAvatar'),copy=settingsProfileCard.querySelector('.wa-settings-avatar img');
+    const name=document.getElementById('myName').textContent;
+    settingsProfileCard.querySelector('.wa-settings-profile-copy strong').textContent=name;
+    if(avatar.src) copy.src=avatar.src;
+  };
+  document.getElementById('saveProfile').addEventListener('click',()=>setTimeout(syncSettingsProfile,250));
+  const settingsHeading=profileEditMenuElement.querySelector('.profile-edit-heading');
+  if(settingsHeading) settingsHeading.textContent='حساب و حریم شخصی';
+  const settingsLabels=[
+    ['nameInput','پروفایل','نام و تصویر نمایشی خود را ویرایش کنید','#6bb9ee'],
+    ['enableNotifications','اعلان‌ها','مدیریت اعلان پیام‌های جدید','#e7bd63'],
+    ['logout','حساب کاربری','خروج از حساب کاربری','#f07878']
+  ];
+  settingsLabels.forEach(([id,title,sub,color])=>{
+    const el=document.getElementById(id);
+    if(!el) return;
+    el.dataset.settingsTitle=title;
+    el.dataset.settingsSubtitle=sub;
+    el.style.setProperty('--settings-icon-color',color);
+  });
+
   makeView('chatView','گفت‌وگو',[chatPanel]);
 
   profileEditMenuElement.classList.remove('hidden');
