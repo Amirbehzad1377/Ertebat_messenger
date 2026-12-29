@@ -203,6 +203,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </div>
 <div id="chatArea" class="hidden">
 <div id="typingStatus" class="hidden" style="color:#e5bd63;font-size:12px;padding:5px 8px">در حال نوشتن...</div>
+<button id="loadOlderMessages" class="secondary hidden" type="button">بارگذاری پیام‌های قدیمی‌تر</button>
 <div id="messages"></div>
 <div id="messageMenu" class="message-menu hidden">
 <button id="replyMessage" class="secondary">پاسخ</button>
@@ -319,6 +320,7 @@ const $ = id => document.getElementById(id);
 let currentUser = null;
 let myProfile = null;
 let activePeer = null;
+let messageHistoryLimit = 500;
 let activeGroup = null;
 let groupMemberSelection = new Set();
 let groupAdminSelection = new Set();
@@ -1133,6 +1135,8 @@ function openChat(peer){
   cancelEdit();
   activeGroup = null;
   activePeer = peer;
+  messageHistoryLimit = 500;
+  $('loadOlderMessages').classList.add('hidden');
   $('attachButton').disabled = false;
   $('recordAudioButton').disabled = false;
   $('attachButton').title = 'افزودن رسانه';
@@ -1574,13 +1578,14 @@ async function loadMessages(){
     .select('id,sender_id,receiver_id,content,created_at,edited_at,reply_to_id,is_forwarded')
     .or(filter)
     .order('created_at',{ascending:false})
-    .limit(500);
+    .limit(messageHistoryLimit);
 
   if(error){
     status('خطا در دریافت پیام‌ها: '+error.message);
     return;
   }
 
+  $('loadOlderMessages').classList.toggle('hidden',(data || []).length < messageHistoryLimit);
   data.reverse();
   await saveReceipts((data || []).filter(item=>item.receiver_id === myId),'read');
 
@@ -2616,6 +2621,15 @@ if('Notification' in window && Notification.permission === 'granted'){
 }
 $('choosePhoto').onclick = ()=>$('photo').click();
 $('send').onclick = sendMessage;
+$('loadOlderMessages').onclick = ()=>{
+  messageHistoryLimit += 500;
+  $('loadOlderMessages').disabled = true;
+  $('loadOlderMessages').textContent = 'در حال بارگذاری...';
+  loadMessages().finally(()=>{
+    $('loadOlderMessages').disabled = false;
+    $('loadOlderMessages').textContent = 'بارگذاری پیام‌های قدیمی‌تر';
+  });
+};
 $('attachButton').onclick = ()=>$('chatAny').click();
 $('recordAudioButton').onclick = startAudioRecording;
 $('sendAudioRecording').onclick = stopAndSendAudioRecording;
