@@ -1266,7 +1266,7 @@ async function deleteMessageForMe(){
   hideMessageMenu();
   if(!confirm('این پیام فقط برای شما حذف شود؟')) return;
   if(message.is_group){
-    const {error} = await db.from('group_message_deletions').upsert({
+    const {error} = await db.from('group_message_deletions').insert({
       group_message_id:message.id,
       group_id:message.group_id,
       user_id:currentUser.id,
@@ -1304,7 +1304,7 @@ async function deleteMessageForEveryone(){
   hideMessageMenu();
   if(!confirm('پیام برای همه اعضای گروه حذف شود؟ این کار قابل بازگشت نیست.')) return;
   if(message.is_group){
-    const {error} = await db.from('group_message_deletions').upsert({
+    const {error} = await db.from('group_message_deletions').insert({
       group_message_id:message.id,
       group_id:message.group_id,
       user_id:currentUser.id,
