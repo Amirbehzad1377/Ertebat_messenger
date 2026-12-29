@@ -3687,7 +3687,8 @@ $('back').onclick = ()=>{
 /* WhatsApp-inspired navigation: chats, groups, contacts and settings. */
 (function setupProfessionalAppLayout(){
   const app=$('app');
-  const profilePanel=$('myAvatar').closest('.panel');
+  const myAvatarElement=$('myAvatar');
+  const profilePanel=myAvatarElement?.closest('.panel');
   const profileEditMenuElement=$('profileEditMenu');
   const recentPanel=$('recentChats').closest('.panel');
   const groupPanel=$('groupsList').closest('.panel');
@@ -3731,14 +3732,19 @@ $('back').onclick = ()=>{
   const settingsProfileCard=document.createElement('div');
   settingsProfileCard.className='wa-settings-profile';
   settingsProfileCard.innerHTML='<div class="wa-settings-avatar"></div><div class="wa-settings-profile-copy"><strong></strong><small>پروفایل من</small></div><span class="wa-settings-chevron">‹</span>';
-  settingsProfileCard.querySelector('.wa-settings-avatar').append(document.getElementById('myAvatar').cloneNode(true));
-  settingsProfileCard.querySelector('.wa-settings-profile-copy strong').textContent=document.getElementById('myName').textContent;
+  const settingsAvatarImage=myAvatarElement ? myAvatarElement.cloneNode(true) : null;
+  if(settingsAvatarImage){
+    settingsAvatarImage.removeAttribute('id');
+    settingsAvatarImage.alt='عکس پروفایل';
+    settingsProfileCard.querySelector('.wa-settings-avatar').append(settingsAvatarImage);
+  }
+  settingsProfileCard.querySelector('.wa-settings-profile-copy strong').textContent=$('myName')?.textContent || 'کاربر ارتباط';
   settingsView.prepend(settingsProfileCard);
   const syncSettingsProfile=()=>{
-    const avatar=document.getElementById('myAvatar'),copy=settingsProfileCard.querySelector('.wa-settings-avatar img');
-    const name=document.getElementById('myName').textContent;
+    const avatar=myAvatarElement,copy=settingsAvatarImage;
+    const name=$('myName')?.textContent || 'کاربر ارتباط';
     settingsProfileCard.querySelector('.wa-settings-profile-copy strong').textContent=name;
-    if(avatar.src) copy.src=avatar.src;
+    if(avatar && copy && avatar.src) copy.src=avatar.src;
   };
   document.getElementById('saveProfile').addEventListener('click',()=>setTimeout(syncSettingsProfile,250));
   const settingsHeading=profileEditMenuElement.querySelector('.profile-edit-heading');
