@@ -151,18 +151,12 @@ body>header p{font-size:11px}
 #status{max-width:650px;margin:8px auto;padding:7px 14px;color:#e8d39e;font-size:11px}
 #app{max-width:720px;margin:0 auto;padding:0 12px 94px}
 .app-topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 4px;background:#101820f5;backdrop-filter:blur(12px);border-bottom:1px solid #263747}
-#appShell>.app-topbar>.panel{flex:1;min-width:0;margin:0;padding:5px 8px;border:1px solid #34495a;border-radius:14px;background:#1c2935}
-#appShell>.app-topbar>.panel>.topline{gap:7px}
-#appShell>.app-topbar .profile{gap:8px;min-width:0}
-#appShell>.app-topbar .profile .avatar{width:42px;height:42px;flex-shrink:0}
-#appShell>.app-topbar .profile strong{display:block;max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-#appShell>.app-topbar .profile small{font-size:10px;color:#aab8c5}
-#appShell>.app-topbar .profile-actions{gap:5px}
-#appShell>.app-topbar #logout{width:36px;height:36px;margin:0;padding:5px;font-size:0}
-#appShell>.app-topbar #logout svg{width:18px;height:18px}
-#appShell>.app-topbar .bell-button{width:36px!important;height:36px!important;font-size:0!important}
-#appShell>.app-topbar .profile-more-button{width:36px!important;height:36px!important}
-#appShell>.app-topbar .profile-edit-menu{position:absolute;top:62px;right:8px;left:8px;z-index:60;max-width:520px;margin:0 auto}
+#appShell>.app-topbar>#profilePanel{flex:0 1 auto;min-width:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;position:relative}
+#appShell>.app-topbar #profileTrigger{display:flex;align-items:center;gap:7px;width:auto;max-width:145px;margin:0;padding:3px 7px;border:1px solid #34495a;border-radius:13px;background:#1c2935;color:#fff;text-align:right}
+#appShell>.app-topbar #profileTrigger .avatar{width:36px;height:36px;flex-shrink:0}
+#appShell>.app-topbar .profile-trigger-name{min-width:0;overflow:hidden}
+#appShell>.app-topbar #myName{display:block;max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+#appShell>.app-topbar .profile-edit-menu{position:absolute;top:calc(100% + 9px);right:0;left:auto;z-index:60;width:min(290px,calc(100vw - 28px));max-width:520px;margin:0}
 #appShell>.app-topbar{position:sticky}
 .app-topbar-title{flex-shrink:0;font-size:12px}
 .app-topbar-mark{width:30px;height:30px}
@@ -187,12 +181,14 @@ body>header p{font-size:11px}
 .app-toolbar input{flex:1;min-width:0;margin:0}
 .app-toolbar button{width:auto;min-width:44px;margin:0}
 .app-view .topline{gap:10px}
-#profilePanel .profile{padding:6px 0 12px}
-#profilePanel .profile-actions{margin-right:auto}
+#profilePanel #profileTrigger{cursor:pointer}
 #profilePanel input{margin-top:8px}
 #profilePanel #choosePhoto,#profilePanel #saveProfile{display:flex;align-items:center;justify-content:center;gap:8px}
-.profile-more-button{width:40px!important;height:40px!important;padding:0!important;margin:0!important;border:1px solid #80652f!important;border-radius:12px!important;font-size:25px!important;line-height:1!important}
-.profile-edit-menu{margin-top:13px;padding:13px;background:#14212c;border:1px solid #80652f;border-radius:13px;box-shadow:0 8px 22px #0003}
+.profile-trigger{font-family:inherit}
+.profile-edit-menu{padding:13px;background:#14212c;border:1px solid #80652f;border-radius:13px;box-shadow:0 8px 22px #0008}
+.profile-settings-divider{height:1px;margin:12px 0;background:#405263}
+.profile-edit-menu #enableNotifications,.profile-edit-menu #logout{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:7px 0;padding:11px;font-size:13px}
+.profile-edit-menu #enableNotifications.enabled{background:#d6ad50;color:#17212b}
 .profile-edit-menu .profile-edit-heading{margin-bottom:9px;color:#f3d58b;font-size:13px;font-weight:bold}
 .profile-edit-menu label{display:block;color:#b9c5cf;font-size:12px;margin:8px 2px 3px}
 .profile-edit-menu input{width:100%;margin:6px 0}
@@ -258,31 +254,22 @@ body>header p{font-size:11px}
 
 <section id="app" class="hidden">
 
-<div class="panel">
-<div class="topline">
-<div class="profile">
+<div class="panel" id="profilePanel">
+<button id="profileTrigger" class="profile-trigger" type="button" aria-label="باز کردن تنظیمات پروفایل" aria-expanded="false">
 <img id="myAvatar" class="avatar" alt="عکس پروفایل">
-<div>
-<strong id="myName">کاربر ارتباط</strong>
-<small>پروفایل من</small>
-</div>
-</div>
-<div class="profile-actions">
-<button id="profileMoreButton" class="secondary profile-more-button" type="button" aria-label="تنظیمات پروفایل" title="تنظیمات پروفایل">⋮</button>
-<button id="enableNotifications" class="secondary bell-button" type="button" aria-label="اعلان‌ها" title="فعال‌سازی اعلان پیام جدید">🔔</button>
-<button id="logout" class="secondary">خروج</button>
-</div>
-</div>
-
+<span class="profile-trigger-name"><strong id="myName">کاربر ارتباط</strong></span>
+</button>
 <div id="profileEditMenu" class="profile-edit-menu hidden">
-<div class="profile-edit-heading">تنظیمات و ویرایش پروفایل</div>
+<div class="profile-edit-heading">تنظیمات حساب و پروفایل</div>
 <label for="nameInput">نام نمایشی</label>
 <input id="nameInput" placeholder="نام نمایشی شما">
 <input id="photo" type="file" accept="image/*">
 <button id="choosePhoto" class="secondary">انتخاب عکس پروفایل</button>
 <button id="saveProfile">ذخیره تغییرات</button>
+<div class="profile-settings-divider"></div>
+<button id="enableNotifications" class="secondary bell-button" type="button" aria-label="اعلان‌ها" title="فعال‌سازی اعلان پیام جدید">🔔 فعال‌سازی اعلان‌ها</button>
+<button id="logout" class="danger" type="button">خروج از حساب</button>
 </div>
-
 </div>
 
 <div class="panel">
@@ -3219,11 +3206,13 @@ document.addEventListener('keydown',e=>{
 });
 
 $('saveProfile').onclick = saveProfile;
-$('profileMoreButton').onclick = ()=>{
-  $('profileEditMenu').classList.toggle('hidden');
+$('profileTrigger').onclick = ()=>{
+  const menu=$('profileEditMenu');
+  menu.classList.toggle('hidden');
+  $('profileTrigger').setAttribute('aria-expanded',String(!menu.classList.contains('hidden')));
 };
 document.addEventListener('click',e=>{
-  if(!$('profileEditMenu').contains(e.target) && !$('profileMoreButton').contains(e.target)){
+  if(!$('profileEditMenu').contains(e.target) && !$('profileTrigger').contains(e.target)){
     $('profileEditMenu').classList.add('hidden');
   }
 });
@@ -3357,7 +3346,7 @@ $('back').onclick = ()=>{
   const topbar=document.createElement('div');
   topbar.className='app-topbar';
   topbar.innerHTML='<div class="app-topbar-title"><span class="app-topbar-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.8 9h16.4M3.8 15h16.4M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5S9.6 5.9 12 3.5Z"/></svg></span><span id="appViewTitle">ارتباط</span></div>';
-  topbar.prepend(profilePanel);
+  topbar.append(profilePanel);
 
   const views=document.createElement('div');
   views.id='appViews';
@@ -3418,7 +3407,6 @@ $('back').onclick = ()=>{
     forgotPassword:['فراموشی رمز عبور','M12 15v2m-6 4h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2ZM8 10V7a4 4 0 1 1 8 0v3'],
     updatePassword:['ذخیره رمز جدید','M5 12l4 4L19 6'],
     logout:['خروج','M10 17l5-5-5-5M15 12H3M21 3v18'],
-    profileMoreButton:['تنظیمات پروفایل','M12 5h.01M12 12h.01M12 19h.01'],
     choosePhoto:['انتخاب عکس پروفایل','M4 7h3l2-3h6l2 3h3v13H4z M12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
     saveProfile:['ذخیره پروفایل','M5 3h12l4 4v14H3V3z M7 3v6h10V3 M7 21v-7h10v7'],
     createGroupButton:['ساخت گروه','M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M16 11h6'],
