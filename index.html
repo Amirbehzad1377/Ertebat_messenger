@@ -683,6 +683,10 @@ async function createGroup(){
     status('نام گروه باید بین ۲ تا ۶۰ حرف باشد.');
     return;
   }
+  if(groupMemberSelection.size < 1){
+    status('برای ساخت گروه، حداقل یک عضو دیگر انتخاب کنید.');
+    return;
+  }
   const memberIds = [...new Set([currentUser.id,...groupMemberSelection])];
   $('saveGroupButton').disabled = true;
   status('در حال ساخت گروه...');
