@@ -928,7 +928,7 @@ async function searchProfiles(query,limit=40,offset=0){
   return data || [];
 }
 
-async function loadUsers(query=$('search').value,append=false){
+async function loadUsers(query='',append=false){
   if(!currentUser) return;
   const requestId = ++userSearchRequest;
   const offset = append ? profiles.length : 0;
@@ -3412,11 +3412,7 @@ $('recordAudioButton').onclick = startAudioRecording;
 $('sendAudioRecording').onclick = stopAndSendAudioRecording;
 $('cancelAudioRecording').onclick = cancelAudioRecording;
 $('chatAny').onchange = sendChatMedia;
-$('loadMoreUsers').onclick = ()=>loadUsers($('search').value,true);
-$('search').oninput = ()=>{
-  clearTimeout(userSearchTimer);
-  userSearchTimer = setTimeout(()=>loadUsers(),300);
-};
+$('loadMoreUsers').onclick = ()=>loadUsers(($('search')?.value || ''),true);
 $('searchRecentChats').oninput = ()=>{
   const query = $('searchRecentChats').value.trim().toLowerCase();
   [...$('recentChats').children].forEach(item=>{
@@ -3511,8 +3507,12 @@ $('back').onclick = ()=>{
   userSearch.placeholder='جست‌وجوی کاربران...';
   const settingsSearchPanel=document.createElement('div');
   settingsSearchPanel.className='panel';
-  settingsSearchPanel.innerHTML='<h3>جست‌وجوی کاربران</h3>';
-  settingsSearchPanel.append(userSearch);
+  settingsSearchPanel.innerHTML='<h3>جست‌وجوی کاربران</h3><input id="search" type="search" placeholder="جست‌وجوی کاربران...">';
+  const userSearch=settingsSearchPanel.querySelector('#search');
+  userSearch.oninput=()=>{
+    clearTimeout(userSearchTimer);
+    userSearchTimer=setTimeout(()=>loadUsers(userSearch.value),300);
+  };
   makeView('chatsView','کاربران',[contactsPanel]);
   const settingsView=makeView('settingsView','تنظیمات',[settingsSearchPanel,profileEditMenu,recentPanel,groupPanel,favoritePanel]);
   profileEditMenu.classList.remove('hidden');
