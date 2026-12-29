@@ -124,7 +124,8 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <div id="messageMenu" class="message-menu hidden">
 <button id="copyMessage" class="secondary">کپی</button>
 <button id="shareMessage" class="secondary">اشتراک‌گذاری</button>
-<button id="deleteMessage" class="danger">حذف</button>
+<button id="deleteForMe" class="danger">حذف برای خودم</button>
+<button id="deleteForEveryone" class="danger hidden">حذف برای همه</button>
 </div>
 <div class="composer">
 <button id="attachButton" class="secondary" type="button" aria-label="افزودن رسانه">＋</button>
@@ -481,7 +482,8 @@ async function loadRecentChats(){
       const detail = document.createElement('small');
       const preview = String(msg.content || '');
 
-      detail.textContent = preview.startsWith('IMAGE:') ? '📷 عکس' :
+      detail.textContent = preview === 'DELETED_FOR_EVERYONE' ? 'این پیام حذف شده است' :
+        preview.startsWith('IMAGE:') ? '📷 عکس' :
         preview.startsWith('VIDEO:') ? '🎬 فیلم' :
         preview.startsWith('FILE:') ? '📎 فایل' :
         (preview.length > 45 ? preview.slice(0,45)+'...' : preview);
@@ -562,6 +564,7 @@ function hideMessageMenu(){
 
 function showMessageMenu(message,x,y){
   selectedMessage = message;
+  $('deleteForEveryone').classList.toggle('hidden',message.sender_id !== currentUser.id);
   const menu = $('messageMenu');
   menu.classList.remove('hidden');
   const left = Math.max(8,Math.min(x,window.innerWidth-menu.offsetWidth-8));
@@ -570,9 +573,11 @@ function showMessageMenu(message,x,y){
   menu.style.top = top+'px';
 }
 
-async function deleteMessage(messageId){
+async function deleteMessageForMe(){
+  if(!selectedMessage) return;
+  const messageId = selectedMessage.id;
   hideMessageMenu();
-  if(!confirm('این پیام فقط از صفحه شما حذف شود؟')) return;
+  if(!confirm('این پیام فقط برای شما حذف شود؟')) return;
   const {error} = await db.from('message_deletions').insert({
     message_id:messageId,
     user_id:currentUser.id
@@ -581,7 +586,30 @@ async function deleteMessage(messageId){
     status('خطا در حذف پیام: '+error.message);
     return;
   }
-  status('پیام از صفحه شما حذف شد.');
+  status('پیام فقط برای شما حذف شد.');
+  await loadMessages();
+  await loadRecentChats();
+}
+
+async function deleteMessageForEveryone(){
+  if(!selectedMessage) return;
+  const messageId = selectedMessage.id;
+  if(selectedMessage.sender_id !== currentUser.id){
+    status('فقط فرستنده پیام می‌تواند آن را برای همه حذف کند.');
+    hideMessageMenu();
+    return;
+  }
+  hideMessageMenu();
+  if(!confirm('پیام برای همه کاربران حذف شود؟ این کار قابل بازگشت نیست.')) return;
+  const {error} = await db.from('Messages')
+    .update({content:'DELETED_FOR_EVERYONE'})
+    .eq('id',messageId)
+    .eq('sender_id',currentUser.id);
+  if(error){
+    status('حذف برای همه انجام نشد. احتمالاً مجوز به‌روزرسانی جدول Messages در Supabase نیاز به تنظیم دارد: '+error.message);
+    return;
+  }
+  status('پیام برای همه حذف شد.');
   await loadMessages();
   await loadRecentChats();
 }
@@ -692,7 +720,11 @@ async function loadMessages(){
 
     const content = document.createElement('div');
     const messageContent = String(item.content || '');
-    if(messageContent.startsWith('IMAGE:')){
+    if(messageContent === 'DELETED_FOR_EVERYONE'){
+      content.textContent = 'این پیام حذف شده است';
+      content.style.fontStyle = 'italic';
+      content.style.opacity = '0.75';
+    }else if(messageContent.startsWith('IMAGE:')){
       const img = document.createElement('img');
       img.className = 'chat-image';
       img.src = messageContent.slice(6);
@@ -741,14 +773,14 @@ async function loadMessages(){
     div.append(content,time);
     div.addEventListener('contextmenu',e=>{
       e.preventDefault();
-      showMessageMenu({id:item.id,content:item.content},e.clientX,e.clientY);
+      showMessageMenu({id:item.id,content:item.content,sender_id:item.sender_id},e.clientX,e.clientY);
     });
     div.addEventListener('pointerdown',e=>{
       if(e.pointerType === 'mouse') return;
       clearTimeout(longPressTimer);
       const x=e.clientX, y=e.clientY;
       longPressTimer=setTimeout(()=>{
-        showMessageMenu({id:item.id,content:item.content},x,y);
+        showMessageMenu({id:item.id,content:item.content,sender_id:item.sender_id},x,y);
       },550);
     });
     ['pointerup','pointerleave','pointercancel'].forEach(eventName=>{
@@ -1040,9 +1072,8 @@ $('chatAny').onchange = sendChatMedia;
 $('search').oninput = renderUsers;
 $('copyMessage').onclick = copySelectedMessage;
 $('shareMessage').onclick = shareSelectedMessage;
-$('deleteMessage').onclick = ()=>{
-  if(selectedMessage) deleteMessage(selectedMessage.id);
-};
+$('deleteForMe').onclick = deleteMessageForMe;
+$('deleteForEveryone').onclick = deleteMessageForEveryone;
 $('messages').addEventListener('scroll',hideMessageMenu);
 document.addEventListener('click',e=>{
   if(!e.target.closest('#messageMenu')) hideMessageMenu();
