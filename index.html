@@ -254,6 +254,9 @@ function showApp(user){
 }
 
 function showLogin(){
+  if(callWatchChannel){ db.removeChannel(callWatchChannel); callWatchChannel=null; }
+  if(callSignalChannel){ db.removeChannel(callSignalChannel); callSignalChannel=null; }
+  $('callOverlay').classList.add('hidden');
   if(presenceTimer){ clearInterval(presenceTimer); presenceTimer=null; }
   currentUser = null;
   activePeer = null;
