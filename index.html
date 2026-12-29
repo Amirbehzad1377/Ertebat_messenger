@@ -319,6 +319,33 @@ body>header p{font-size:11px}
   #chatView .composer #send{flex-basis:44px;width:44px;min-width:44px}
 }
 
+
+/* Icon-only search and send controls in conversations */
+#chatView .message-search{
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+#chatView .message-search input{
+  padding-right:38px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23e5bd63' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 11px center;
+  background-size:17px 17px;
+}
+#chatView .composer #send{
+  font-size:0;
+  color:transparent;
+  position:relative;
+}
+#chatView .composer #send span{display:none}
+#chatView .composer #send svg{
+  width:21px;
+  height:21px;
+  color:#17212b;
+}
+
 </style>
 </head>
 <body>
@@ -455,7 +482,7 @@ body>header p{font-size:11px}
 <button id="attachButton" class="secondary" type="button" aria-label="افزودن رسانه">＋</button>
 <button id="recordAudioButton" class="secondary" type="button" aria-label="ضبط پیام صوتی" title="ضبط پیام صوتی">🎙️</button>
 <input id="message" placeholder="پیام خود را بنویسید...">
-<button id="send" type="button">ارسال</button>
+<button id="send" type="button" aria-label="ارسال پیام" title="ارسال پیام">ارسال</button>
 </div>
 <div id="audioRecorderBar" class="audio-recorder-bar hidden">
   <span id="audioRecorderTimer" class="audio-recorder-timer">● در حال ضبط ۰۰:۰۰</span>
