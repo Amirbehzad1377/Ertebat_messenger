@@ -724,6 +724,10 @@ function startReplyToSelected(){
   if(!selectedMessage) return;
   const message = {...selectedMessage};
   hideMessageMenu();
+  if(editingMessage){
+    cancelEdit();
+    $('message').value = '';
+  }
   replyingTo = message;
   $('replyPreviewText').textContent = 'پاسخ به: ' + messagePreviewText(message.content);
   $('replyPreview').classList.remove('hidden');
