@@ -3726,9 +3726,8 @@ $('back').onclick = ()=>{
   makeView('chatsView','گفت‌وگوها',[recentPanel]);
   makeView('groupsView','گروه‌ها',[groupPanel]);
   makeView('contactsView','مخاطبین',[contactsSearchPanel,favoritePanel,contactsPanel]);
-  makeView('settingsView','تنظیمات',[profileEditMenuElement]);
+  const settingsView=makeView('settingsView','تنظیمات',[profileEditMenuElement]);
   /* WhatsApp-like profile settings screen, reusing existing functional controls */
-  const settingsView=document.getElementById('settingsView');
   const settingsProfileCard=document.createElement('div');
   settingsProfileCard.className='wa-settings-profile';
   settingsProfileCard.innerHTML='<div class="wa-settings-avatar"></div><div class="wa-settings-profile-copy"><strong></strong><small>پروفایل من</small></div><span class="wa-settings-chevron">‹</span>';
