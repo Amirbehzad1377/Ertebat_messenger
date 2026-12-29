@@ -240,6 +240,25 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 #chatPanel #copyMessage:before{content:"▢  "}
 #chatPanel #shareMessage:before{content:"↗  "}
 #chatPanel #deleteForMe:before,#chatPanel #deleteForEveryone:before{content:"⌫  "}
+
+/* WhatsApp-inspired compact contacts and icon system */
+.contacts-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.contacts-heading h3{margin:4px 0!important}
+.icon-only-button{width:38px!important;min-width:38px!important;height:38px!important;min-height:38px!important;padding:8px!important;margin:0!important;border-radius:50%!important;display:inline-flex;align-items:center;justify-content:center}
+.icon-only-button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#usersPanel #search{width:100%;margin:7px 0 10px;height:42px}
+#recentChats .useritem,#favoriteContacts .useritem,#users .useritem{direction:rtl;text-align:right;justify-content:flex-start;gap:12px;min-height:68px;padding:9px 5px}
+#recentChats .useritem img,#favoriteContacts .useritem img,#users .useritem img{flex:0 0 50px;width:50px;height:50px;border-radius:50%;object-fit:cover;border:2px solid #31516a;background:#172b3b}
+#recentChats .useritem .user-info,#favoriteContacts .useritem .user-info,#users .useritem .user-info{flex:1;min-width:0;text-align:right}
+#recentChats .useritem .user-info small,#favoriteContacts .useritem .user-info small,#users .useritem .user-info small{display:none!important}
+#recentChats .useritem .contact-action,#favoriteContacts .useritem .contact-action,#users .useritem .contact-action{display:none!important}
+#recentChats .useritem strong,#favoriteContacts .useritem strong,#users .useritem strong{font-size:14px;line-height:1.5;color:#f5f7fa}
+#chatPanel .message-search{display:none!important}
+#chatPanel .composer #attachButton,#chatPanel .composer #recordAudioButton,#chatPanel .composer #send{font-size:0;display:inline-flex;align-items:center;justify-content:center}
+#chatPanel .composer button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#chatPanel .composer #send{background:#d6ad50;color:#17212b}
+#chatPanel .composer #attachButton,#chatPanel .composer #recordAudioButton{background:#203d52;color:#e5f1f7}
+
 </style>
 </head>
 <body>
@@ -336,8 +355,13 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 </div>
 
 <div class="panel" id="usersPanel">
+<div class="contacts-heading">
 <h3>همه مخاطبین</h3>
-<input id="search" placeholder="جست‌وجوی کاربران...">
+<button id="toggleUserSearch" class="icon-only-button secondary" type="button" aria-label="جست‌وجوی کاربران" title="جست‌وجوی کاربران">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+</button>
+</div>
+<input id="search" class="hidden" type="search" placeholder="نام کاربر را بنویسید..." aria-label="جست‌وجوی کاربران">
 <div id="users">
 <p class="empty">در حال دریافت کاربران...</p>
 </div>
@@ -399,10 +423,10 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
   <button id="cancelReply" type="button" aria-label="لغو پاسخ">×</button>
 </div>
 <div class="composer">
-<button id="attachButton" class="secondary" type="button" aria-label="افزودن رسانه">＋</button>
-<button id="recordAudioButton" class="secondary" type="button" aria-label="ضبط پیام صوتی" title="ضبط پیام صوتی">🎙️</button>
+<button id="attachButton" class="secondary" type="button" aria-label="افزودن رسانه" title="افزودن رسانه"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<button id="recordAudioButton" class="secondary" type="button" aria-label="ضبط پیام صوتی" title="ضبط پیام صوتی"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button>
 <input id="message" placeholder="پیام خود را بنویسید...">
-<button id="send" type="button">ارسال</button>
+<button id="send" type="button" aria-label="ارسال پیام" title="ارسال پیام"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
 </div>
 <div id="audioRecorderBar" class="audio-recorder-bar hidden">
   <span id="audioRecorderTimer" class="audio-recorder-timer">● در حال ضبط ۰۰:۰۰</span>
@@ -3304,6 +3328,16 @@ $('sendAudioRecording').onclick = stopAndSendAudioRecording;
 $('cancelAudioRecording').onclick = cancelAudioRecording;
 $('chatAny').onchange = sendChatMedia;
 $('loadMoreUsers').onclick = ()=>loadUsers($('search').value,true);
+$('toggleUserSearch').onclick = ()=>{
+  const field=$('search');
+  const opening=field.classList.contains('hidden');
+  field.classList.toggle('hidden',!opening);
+  if(opening) field.focus();
+  else{
+    field.value='';
+    loadUsers('');
+  }
+};
 $('search').oninput = ()=>{
   clearTimeout(userSearchTimer);
   userSearchTimer = setTimeout(()=>loadUsers(),300);
