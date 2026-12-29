@@ -335,6 +335,13 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 
 </div>
 
+<div class="panel" id="aboutPanel">
+  <h3>درباره ارتباط</h3>
+  <p>ارتباط برای نزدیک‌تر کردن آدم‌ها و آسان‌تر کردن گفت‌وگوها ساخته شده است.</p>
+  <p>اگر با هرگونه مشکل روبه‌رو شدید یا پیشنهادی برای بهتر شدن برنامه دارید، خوشحال می‌شویم آن را با ما در میان بگذارید. همراهی شما به ارتقای کیفیت و بهتر شدن ارتباط کمک می‌کند.</p>
+  <div class="about-contact-note">راه‌های ارتباط با پشتیبانی در این بخش قرار می‌گیرند.</div>
+</div>
+
 <div class="panel" id="recentPanel">
 <h3>گفت‌وگوها</h3>
 <div id="recentChats">
@@ -619,7 +626,7 @@ async function registerNotificationWorker(){
 
 function setupAppNavigation(){
   const tabs={
-    settings:['profilePanel'],
+    settings:['profilePanel','aboutPanel'],
     chats:['recentPanel'],
     groups:['groupsPanel'],
     contacts:['favoritesPanel','usersPanel'],
@@ -668,9 +675,31 @@ function setupAppNavigation(){
   if(initialButton) initialButton.click();
 }
 
+async function showFirstWelcomeMessage(){
+  if(!currentUser) return;
+  try{
+    const {data,error}=await db.from('profiles')
+      .update({welcome_message_seen:true})
+      .eq('id',currentUser.id)
+      .eq('welcome_message_seen',false)
+      .select('id')
+      .maybeSingle();
+    if(error){
+      console.error('Welcome message could not be marked as seen:',error);
+      return;
+    }
+    if(data){
+      status('به ارتباط خوش آمدید! از اینکه به جمع ما پیوستید خوشحالیم. امیدواریم تجربه‌ای خوب و امن از گفت‌وگو داشته باشید.');
+    }
+  }catch(error){
+    console.error('Welcome message error:',error);
+  }
+}
+
 function showApp(user){
   setupAppNavigation();
   currentUser = user;
+  showFirstWelcomeMessage();
   startPresence();
   $('auth').classList.add('hidden');
   $('passwordRecovery').classList.add('hidden');
