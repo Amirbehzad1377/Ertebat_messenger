@@ -328,6 +328,11 @@ let channel = null;
 let typingChannel = null;
 let typingHideTimer = null;
 let presenceTimer = null;
+let profileRefreshTimer = null;
+let privateRefreshTimer = null;
+let groupRefreshTimer = null;
+let groupListRefreshTimer = null;
+const privateMediaUrlCache = new Map();
 let selectedMessage = null;
 let replyingTo = null;
 let editingMessage = null;
@@ -354,6 +359,29 @@ const defaultAvatar =
 
 function status(message){
   $('status').textContent = message;
+}
+
+function schedulePrivateRefresh(){
+  clearTimeout(privateRefreshTimer);
+  privateRefreshTimer = setTimeout(()=>{
+    if(!currentUser) return;
+    loadRecentChats();
+    if(activePeer) loadMessages();
+  },350);
+}
+
+function scheduleGroupRefresh(){
+  clearTimeout(groupRefreshTimer);
+  groupRefreshTimer = setTimeout(()=>{
+    if(currentUser && activeGroup) loadGroupMessages();
+  },350);
+}
+
+function scheduleGroupListRefresh(){
+  clearTimeout(groupListRefreshTimer);
+  groupListRefreshTimer = setTimeout(()=>{
+    if(currentUser) loadGroups();
+  },500);
 }
 
 async function registerNotificationWorker(){
@@ -386,6 +414,10 @@ function showLogin(){
   if(callSignalChannel){ db.removeChannel(callSignalChannel); callSignalChannel=null; }
   $('callOverlay').classList.add('hidden');
   if(presenceTimer){ clearInterval(presenceTimer); presenceTimer=null; }
+  if(profileRefreshTimer){ clearInterval(profileRefreshTimer); profileRefreshTimer=null; }
+  clearTimeout(privateRefreshTimer);
+  clearTimeout(groupRefreshTimer);
+  clearTimeout(groupListRefreshTimer);
   currentUser = null;
   activePeer = null;
   activeGroup = null;
@@ -411,8 +443,12 @@ function startPresence(){
   if(presenceTimer) clearInterval(presenceTimer);
   updateLastSeen();
   presenceTimer = setInterval(()=>{
-    if(document.visibilityState === 'visible'){ updateLastSeen(); loadUsers(); }
+    if(document.visibilityState === 'visible') updateLastSeen();
   },45000);
+  if(profileRefreshTimer) clearInterval(profileRefreshTimer);
+  profileRefreshTimer = setInterval(()=>{
+    if(currentUser && document.visibilityState === 'visible') loadUsers();
+  },180000);
 }
 
 function presenceLabel(lastSeen){
@@ -426,7 +462,7 @@ function presenceLabel(lastSeen){
 async function loadProfile(){
   const {data,error} = await db
     .from('profiles')
-    .select('*')
+    .select('id,display_name,avatar_url,last_seen')
     .eq('id',currentUser.id)
     .maybeSingle();
 
@@ -1472,11 +1508,20 @@ async function createPrivateMediaUrl(value){
   if(!location || !['chat-images','chat-files'].includes(location.bucket)){
     throw new Error('نشانی فایل معتبر نیست.');
   }
+  const cacheKey = location.bucket + ':' + location.path;
+  const cached = privateMediaUrlCache.get(cacheKey);
+  if(cached && cached.expiresAt > Date.now()) return cached.url;
+  if(cached) privateMediaUrlCache.delete(cacheKey);
   const {data,error} = await db.storage
     .from(location.bucket)
     .createSignedUrl(location.path,3600);
   if(error) throw error;
-  return data.signedUrl;
+  const result = {url:data.signedUrl,expiresAt:Date.now() + 50*60*1000};
+  privateMediaUrlCache.set(cacheKey,result);
+  if(privateMediaUrlCache.size > 200){
+    privateMediaUrlCache.delete(privateMediaUrlCache.keys().next().value);
+  }
+  return result.url;
 }
 
 function openImageViewer(src){
@@ -1526,15 +1571,17 @@ async function loadMessages(){
 
   const {data,error} = await db
     .from('Messages')
-    .select('*')
+    .select('id,sender_id,receiver_id,content,created_at,edited_at,reply_to_id,is_forwarded')
     .or(filter)
-    .order('created_at',{ascending:true});
+    .order('created_at',{ascending:false})
+    .limit(500);
 
   if(error){
     status('خطا در دریافت پیام‌ها: '+error.message);
     return;
   }
 
+  data.reverse();
   await saveReceipts((data || []).filter(item=>item.receiver_id === myId),'read');
 
   let deletedIds;
@@ -1804,39 +1851,40 @@ function listenMessages(){
       {event:'*',schema:'public',table:'Messages'},
       (payload)=>{
         if(payload.eventType === 'INSERT') notifyIncoming(payload);
-        loadRecentChats();
-        if(activePeer) loadMessages();
+        schedulePrivateRefresh();
       }
     )
     .on('postgres_changes',
       {event:'*',schema:'public',table:'message_receipts'},
-      ()=>{
-        if(activePeer) loadMessages();
+      (payload)=>{
+        const row = payload.new || payload.old;
+        if(activePeer && row &&
+           (row.user_id === currentUser.id || row.user_id === activePeer.id)){
+          schedulePrivateRefresh();
+        }
       }
     )
     .on('postgres_changes',
       {event:'*',schema:'public',table:'message_reactions'},
       ()=>{
-        if(activePeer) loadMessages();
+        if(activePeer) schedulePrivateRefresh();
       }
     )
     .on('postgres_changes',
       {event:'*',schema:'public',table:'group_messages'},
       (payload)=>{
-        if(activeGroup && (payload.new?.group_id === activeGroup.id || payload.old?.group_id === activeGroup.id)) loadGroupMessages();
+        if(activeGroup && (payload.new?.group_id === activeGroup.id || payload.old?.group_id === activeGroup.id)) scheduleGroupRefresh();
       }
     )
     .on('postgres_changes',
       {event:'INSERT',schema:'public',table:'group_message_deletions'},
       (payload)=>{
-        if(activeGroup && payload.new.group_id === activeGroup.id) loadGroupMessages();
+        if(activeGroup && payload.new.group_id === activeGroup.id) scheduleGroupRefresh();
       }
     )
     .on('postgres_changes',
       {event:'*',schema:'public',table:'groups'},
-      ()=>{
-        loadGroups();
-      }
+      scheduleGroupListRefresh
     )
     .subscribe();
 }
