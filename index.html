@@ -582,6 +582,7 @@ const db = createClient(SUPABASE_URL,SUPABASE_KEY,{
   }
 });
 const $ = id => document.getElementById(id);
+const profileEditMenu = $('profileEditMenu');
 
 let currentUser = null;
 let myProfile = null;
@@ -3480,7 +3481,7 @@ $('back').onclick = ()=>{
 (function setupProfessionalAppLayout(){
   const app=$('app');
   const profilePanel=$('myAvatar').closest('.panel');
-  const profileEditMenu=$('profileEditMenu');
+  const profileEditMenuElement=$('profileEditMenu');
   const recentPanel=$('recentChats').closest('.panel');
   const groupPanel=$('groupsList').closest('.panel');
   const favoritePanel=$('favoriteContacts').closest('.panel');
@@ -3513,10 +3514,10 @@ $('back').onclick = ()=>{
     userSearchTimer=setTimeout(()=>loadUsers(userSearch.value),300);
   };
   makeView('chatsView','کاربران',[contactsPanel]);
-  const settingsView=makeView('settingsView','تنظیمات',[settingsSearchPanel,profileEditMenu,recentPanel,groupPanel,favoritePanel]);
-  profileEditMenu.classList.remove('hidden');
-  profileEditMenu.style.position='static';
-  profileEditMenu.style.width='100%';
+  const settingsView=makeView('settingsView','تنظیمات',[settingsSearchPanel,profileEditMenuElement,recentPanel,groupPanel,favoritePanel]);
+  profileEditMenuElement.classList.remove('hidden');
+  profileEditMenuElement.style.position='static';
+  profileEditMenuElement.style.width='100%';
   makeView('chatView','گفت‌وگو',[chatPanel]);
 
   const nav=document.createElement('nav');
