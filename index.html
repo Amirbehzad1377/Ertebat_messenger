@@ -546,6 +546,19 @@ input:focus{outline:2px solid #b18b42;outline-offset:1px}
 #settingsView #profileEditMenu .profile-settings-divider{height:1px;margin:4px 0;background:#304653}
 #settingsView #profileEditMenu #enableNotifications{color:#e9d39e}
 
+
+  /* Clean WhatsApp-like profile menu */
+  #settingsView #profileEditMenu{box-sizing:border-box!important;width:100%!important;max-width:100%!important;display:flex!important;flex-direction:column!important;gap:12px!important;padding:18px!important;margin:0!important;border:1px solid #304653!important;border-radius:18px!important;background:#172630!important;overflow:hidden}
+  #settingsView #profileEditMenu .profile-edit-heading{display:block;width:100%;box-sizing:border-box;margin:0 0 3px!important;padding:2px 2px 13px!important;border-bottom:1px solid #304653!important;font-size:15px!important;font-weight:700;color:#e5bd63!important}
+  #settingsView #profileEditMenu label[for="nameInput"]{display:flex;align-items:center;gap:10px;margin:2px 1px 0!important;color:#e8edf0!important;font-size:13px!important;font-weight:600}
+  #settingsView #profileEditMenu label[for="nameInput"] svg{width:21px;height:21px;flex:0 0 21px}
+  #settingsView #profileEditMenu #nameInput{box-sizing:border-box;width:100%;min-height:48px;margin:0!important;padding:0 14px!important;border:1px solid #3a505d!important;border-radius:12px!important;background:#203541!important;color:#f2f5f6!important;font-size:14px!important}
+  #settingsView #profileEditMenu #photo{display:none!important}
+  #settingsView #profileEditMenu button{box-sizing:border-box;width:100%;min-height:50px;margin:0!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:13px!important;padding:0 14px!important;border:1px solid #304653!important;border-radius:13px!important;background:#203541!important;color:#edf2f5!important;font-size:13px!important;font-weight:600;text-align:right!important}
+  #settingsView #profileEditMenu button svg{display:block;width:21px!important;height:21px!important;flex:0 0 21px!important}
+  #settingsView #profileEditMenu #saveProfile{justify-content:center!important;background:#344b59!important;border-color:#647987!important;color:#f5d992!important}
+  #settingsView #profileEditMenu #logout{color:#ffaaaa!important;background:#3b292d!important;border-color:#694047!important}
+  #settingsView #profileEditMenu .profile-settings-divider{width:100%;height:1px;margin:3px 0!important;background:#304653!important}
 </style>
 </head>
 <body>
@@ -3793,6 +3806,7 @@ $('back').onclick = ()=>{
     updatePassword:['ذخیره رمز جدید','M5 12l4 4L19 6'],
     logout:['خروج','M10 17l5-5-5-5M15 12H3M21 3v18'],
     choosePhoto:['انتخاب عکس پروفایل','M4 7h3l2-3h6l2 3h3v13H4z M12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
+    enableNotifications:['اعلان‌ها','M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4'],
     saveProfile:['ذخیره پروفایل','M5 3h12l4 4v14H3V3z M7 3v6h10V3 M7 21v-7h10v7'],
     createGroupButton:['ساخت گروه','M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M16 11h6'],
     manageGroupAdmins:['مدیریت مدیران','M12 15l2 2 4-4M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20'],
@@ -3833,7 +3847,7 @@ $('back').onclick = ()=>{
     hangupCallButton:['پایان تماس','M3 16c5-5 13-5 18 0l-2 4-5-2-1-3h-2l-1 3-5 2z']
   };
   const iconColors={
-    signup:'#42c98a',login:'#62b5f5',forgotPassword:'#d6a6ff',updatePassword:'#42c98a',logout:'#ff7777',
+    signup:'#42c98a',login:'#62b5f5',forgotPassword:'#d6a6ff',updatePassword:'#42c98a',logout:'#ff7777',enableNotifications:'#e8bd62',
     choosePhoto:'#69b8ff',saveProfile:'#48d6a0',createGroupButton:'#55c7e8',manageGroupAdmins:'#e8bd62',
     audioCallButton:'#54d69b',videoCallButton:'#68baff',back:'#d2b8ff',loadMoreUsers:'#65c8ed',loadOlderMessages:'#65c8ed',
     send:'#54d69b',attachButton:'#e9bd62',recordAudioButton:'#ff8d9d',messageSearchPrev:'#c3a3ff',messageSearchNext:'#c3a3ff',
@@ -3860,6 +3874,14 @@ $('back').onclick = ()=>{
     button.classList.add('app-action-button');
     button.dataset.iconReady='1';
   });
+  const nameLabel=document.querySelector('label[for="nameInput"]');
+  if(nameLabel && !nameLabel.querySelector('svg')){
+    const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    icon.setAttribute('viewBox','0 0 24 24'); icon.setAttribute('fill','none'); icon.setAttribute('stroke','#69b8ff');
+    icon.setAttribute('stroke-width','2'); icon.setAttribute('stroke-linecap','round'); icon.setAttribute('stroke-linejoin','round');
+    icon.innerHTML='<circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/>';
+    icon.classList.add('app-color-icon'); nameLabel.prepend(icon);
+  }
 })();
 
 $('message').addEventListener('input',sendTypingSignal);
