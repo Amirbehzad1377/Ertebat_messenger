@@ -327,6 +327,7 @@ let audioStream = null;
 let audioRecordingStartedAt = 0;
 let audioRecordingTimer = null;
 let audioRecordingPeer = null;
+let audioRecordingGroup = null;
 let discardAudioRecording = false;
 let longPressTimer = null;
 let notificationRegistration = null;
@@ -758,9 +759,9 @@ function openGroup(group){
   $('chatArea').classList.remove('hidden');
   $('back').classList.remove('hidden');
   $('attachButton').disabled = false;
-  $('recordAudioButton').disabled = true;
+  $('recordAudioButton').disabled = false;
   $('attachButton').title = 'ارسال عکس، فیلم یا فایل در گروه';
-  $('recordAudioButton').title = 'پیام صوتی گروهی در مرحله بعد اضافه می‌شود';
+  $('recordAudioButton').title = 'ضبط پیام صوتی گروهی';
   $('message').placeholder = 'پیام خود را در گروه بنویسید...';
   loadGroupMessages();
 }
@@ -808,6 +809,15 @@ async function loadGroupMessages(){
         saveButton.addEventListener('click',()=>saveReceivedImage(img.src,saveButton));
         body.append(saveButton);
       }catch(error){ body.textContent = 'خطا در دریافت عکس'; }
+    }else if(messageContent.startsWith('AUDIO:')){
+      try{
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'metadata';
+        audio.style.cssText = 'display:block;width:min(260px,100%);height:42px;margin-top:5px;';
+        audio.src = await createPrivateMediaUrl(messageContent.slice(6));
+        body.append(audio);
+      }catch(error){ body.textContent = 'خطا در دریافت پیام صوتی'; }
     }else if(messageContent.startsWith('VIDEO:')){
       try{
         const video = document.createElement('video');
@@ -2103,7 +2113,7 @@ function updateAudioRecordingTimer(){
 
 async function startAudioRecording(){
   status('درخواست ضبط صدا ثبت شد؛ در حال بررسی میکروفون...');
-  if(!activePeer){ status('ابتدا یک مخاطب را باز کنید؛ سپس ضبط صدا را بزنید.'); return; }
+  if(!activePeer && !activeGroup){ status('ابتدا یک مخاطب یا گروه را باز کنید؛ سپس ضبط صدا را بزنید.'); return; }
   if(!window.isSecureContext){
     status('اتصال امن نیست. لینک اصلی https://amirbehzad1377.github.io/Ertebat_messenger/ را مستقیم در Chrome باز کنید.');
     return;
@@ -2123,7 +2133,8 @@ async function startAudioRecording(){
     const preferredType = mimeCandidates.find(type=>MediaRecorder.isTypeSupported(type));
     audioRecorder = new MediaRecorder(audioStream,preferredType ? {mimeType:preferredType} : undefined);
     audioChunks = [];
-    audioRecordingPeer = {...activePeer};
+    audioRecordingPeer = activePeer ? {...activePeer} : null;
+    audioRecordingGroup = activeGroup ? {...activeGroup} : null;
     discardAudioRecording = false;
     audioRecorder.ondataavailable = event=>{
       if(event.data && event.data.size) audioChunks.push(event.data);
@@ -2149,7 +2160,7 @@ async function startAudioRecording(){
         status('حجم پیام صوتی بیش از ۵ مگابایت است؛ کوتاه‌تر ضبط کنید.');
         return;
       }
-      if(!audioRecordingPeer || !currentUser){ status('حساب کاربری در دسترس نیست؛ پیام صوتی ارسال نشد.'); return; }
+      if((!audioRecordingPeer && !audioRecordingGroup) || !currentUser){ status('حساب کاربری یا گفت‌وگوی مقصد در دسترس نیست؛ پیام صوتی ارسال نشد.'); return; }
       const ext = mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : 'webm';
       const file = new File([blob],'voice-message.'+ext,{type:mimeType});
       const path = currentUser.id + '/' + Date.now() + '-' +
@@ -2158,16 +2169,32 @@ async function startAudioRecording(){
       const {error:uploadError} = await db.storage.from('chat-files')
         .upload(path,file,{contentType:mimeType,upsert:false});
       if(uploadError){ status('بارگذاری پیام صوتی ناموفق بود: '+uploadError.message); return; }
-      const {error} = await db.from('Messages').insert({
-        sender_id:currentUser.id,
-        receiver_id:audioRecordingPeer.id,
-        content:'AUDIO:STORAGE:chat-files/' + path
-      });
-      if(error){ status('صدا بارگذاری شد اما ارسال پیام ناموفق بود: '+error.message); return; }
-      status('پیام صوتی ارسال شد.');
-      if(activePeer?.id === audioRecordingPeer.id) await loadMessages();
-      await loadRecentChats();
+      let sendError = null;
+      if(audioRecordingGroup){
+        const {error} = await db.from('group_messages').insert({
+          group_id:audioRecordingGroup.id,
+          sender_id:currentUser.id,
+          content:'AUDIO:STORAGE:chat-files/' + path
+        });
+        sendError = error;
+      }else{
+        const {error} = await db.from('Messages').insert({
+          sender_id:currentUser.id,
+          receiver_id:audioRecordingPeer.id,
+          content:'AUDIO:STORAGE:chat-files/' + path
+        });
+        sendError = error;
+      }
+      if(sendError){ status('صدا بارگذاری شد اما ارسال پیام ناموفق بود: '+sendError.message); return; }
+      status(audioRecordingGroup ? 'پیام صوتی گروهی ارسال شد.' : 'پیام صوتی ارسال شد.');
+      if(audioRecordingGroup){
+        if(activeGroup?.id === audioRecordingGroup.id) await loadGroupMessages();
+      }else{
+        if(activePeer?.id === audioRecordingPeer.id) await loadMessages();
+        await loadRecentChats();
+      }
       audioRecordingPeer = null;
+      audioRecordingGroup = null;
     };
     audioRecordingStartedAt = Date.now();
     audioRecorder.start(250);
