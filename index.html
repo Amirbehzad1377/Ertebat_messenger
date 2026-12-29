@@ -380,9 +380,17 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 #users .useritem small,#users .useritem .contact-action{display:none!important}
 #users .useritem:active{background:#1b3447}
 
+
+/* Install app prompt */
+#installAppBar{position:fixed;z-index:95;left:50%;bottom:82px;transform:translateX(-50%);width:min(620px,calc(100% - 24px));display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(110deg,#203d52,#172b3b);border:1px solid #d6ad50;border-radius:15px;box-shadow:0 8px 26px #0008}
+#installAppBar.hidden{display:none!important}
+#installAppBar .install-copy{flex:1;min-width:0;color:#f2dfb5;font-size:12px;line-height:1.6}
+#installAppBar button{width:auto;min-width:92px;margin:0;padding:10px 13px;border-radius:10px;white-space:nowrap}
+@media(max-width:380px){#installAppBar{gap:6px;padding:8px}#installAppBar .install-copy{font-size:11px}#installAppBar button{min-width:82px;padding:9px 10px;font-size:12px}}
 </style>
 </head>
 <body>
+<div id="installAppBar" class="hidden" role="region" aria-label="نصب پیام‌رسان ارتباط"><div class="install-copy"><strong>ارتباط را نصب کنید</strong><br>برای دسترسی سریع، برنامه را به صفحه اصلی گوشی اضافه کنید.</div><button id="installAppButton" type="button">نصب ارتباط</button></div>
 
 <header>
 <h1>ارتباط</h1>
@@ -3576,6 +3584,48 @@ $('logout').onclick = async()=>{
     showLogin();
   }
 };
+
+
+// Cross-platform app installation helper
+let deferredInstallPrompt = null;
+const installBar = document.getElementById('installAppBar');
+const installButton = document.getElementById('installAppButton');
+function isAppInstalled(){
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+function showInstallBar(){
+  if(installBar && !isAppInstalled()) installBar.classList.remove('hidden');
+}
+if(installBar && isAppInstalled()) installBar.classList.add('hidden');
+window.addEventListener('beforeinstallprompt', event=>{
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  showInstallBar();
+});
+window.addEventListener('appinstalled', ()=>{
+  deferredInstallPrompt = null;
+  if(installBar) installBar.classList.add('hidden');
+  const statusEl=document.getElementById('status');
+  if(statusEl) statusEl.textContent='پیام‌رسان ارتباط با موفقیت نصب شد.';
+});
+if(installButton){
+  installButton.addEventListener('click', async()=>{
+    if(deferredInstallPrompt){
+      deferredInstallPrompt.prompt();
+      const choice=await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt=null;
+      if(choice && choice.outcome==='accepted' && installBar) installBar.classList.add('hidden');
+      return;
+    }
+    const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+    const isSafari=/safari/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent);
+    const message=isIOS
+      ? 'برای نصب ارتباط در آیفون:\\n۱) صفحه را در مرورگر Safari باز کنید.\\n۲) دکمه اشتراک‌گذاری (مربع با فلش رو به بالا) را بزنید.\\n۳) گزینه Add to Home Screen یا «افزودن به صفحه اصلی» را انتخاب کنید.\\n۴) گزینه Add را بزنید.'
+      : 'برای نصب ارتباط:\\n۱) منوی سه‌نقطه مرورگر را باز کنید.\\n۲) گزینه Install app یا «نصب برنامه» را بزنید. اگر این گزینه نبود، «افزودن به صفحه اصلی» را انتخاب کنید.';
+    alert(message);
+  });
+}
+if(!isAppInstalled()) setTimeout(showInstallBar,1200);
 
 if('serviceWorker' in navigator){
   registerNotificationWorker().catch(error=>{
