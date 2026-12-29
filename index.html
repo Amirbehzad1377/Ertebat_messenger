@@ -757,9 +757,9 @@ function openGroup(group){
   $('conversation').classList.add('hidden');
   $('chatArea').classList.remove('hidden');
   $('back').classList.remove('hidden');
-  $('attachButton').disabled = true;
+  $('attachButton').disabled = false;
   $('recordAudioButton').disabled = true;
-  $('attachButton').title = 'ارسال فایل در گروه در مرحله بعد اضافه می‌شود';
+  $('attachButton').title = 'ارسال عکس، فیلم یا فایل در گروه';
   $('recordAudioButton').title = 'پیام صوتی گروهی در مرحله بعد اضافه می‌شود';
   $('message').placeholder = 'پیام خود را در گروه بنویسید...';
   loadGroupMessages();
@@ -781,7 +781,7 @@ async function loadGroupMessages(){
   const box = $('messages');
   box.replaceChildren();
   const profileMap = new Map(profiles.map(profile=>[profile.id,profile]));
-  (data || []).forEach(message=>{
+  for(const message of (data || [])){
     const bubble = document.createElement('div');
     bubble.className = 'msg' + (message.sender_id === currentUser.id ? ' mine' : '');
     const sender = document.createElement('small');
@@ -790,12 +790,55 @@ async function loadGroupMessages(){
       ? (myProfile?.display_name || 'شما')
       : (profile?.display_name || 'عضو گروه');
     const body = document.createElement('div');
-    body.textContent = message.content;
+    const messageContent = String(message.content || '');
+    if(messageContent.startsWith('IMAGE:')){
+      try{
+        const img = document.createElement('img');
+        img.className = 'chat-image';
+        img.src = await createPrivateMediaUrl(messageContent.slice(6));
+        img.alt = 'عکس ارسال‌شده در گروه';
+        img.loading = 'lazy';
+        img.addEventListener('click',()=>openImageViewer(img.src));
+        body.append(img);
+        const saveButton = document.createElement('button');
+        saveButton.type = 'button';
+        saveButton.className = 'save-image-button';
+        saveButton.textContent = '⬇ ذخیره عکس در گالری';
+        saveButton.style.cssText = 'display:block;margin:7px 0;padding:7px 12px;border:0;border-radius:8px;background:#d6ad55;color:#172033;font-weight:600;cursor:pointer;';
+        saveButton.addEventListener('click',()=>saveReceivedImage(img.src,saveButton));
+        body.append(saveButton);
+      }catch(error){ body.textContent = 'خطا در دریافت عکس'; }
+    }else if(messageContent.startsWith('VIDEO:')){
+      try{
+        const video = document.createElement('video');
+        video.className = 'media-video';
+        video.controls = true;
+        video.playsInline = true;
+        const source = document.createElement('source');
+        source.src = await createPrivateMediaUrl(messageContent.slice(6));
+        video.append(source);
+        body.append(video);
+      }catch(error){ body.textContent = 'خطا در دریافت فیلم'; }
+    }else if(messageContent.startsWith('FILE:')){
+      try{
+        const fileInfo = JSON.parse(messageContent.slice(5));
+        const fileUrl = await createPrivateMediaUrl(fileInfo.path);
+        const link = document.createElement('a');
+        link.className = 'file-link';
+        link.href = fileUrl;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = '📎 ' + (fileInfo.name || 'دریافت فایل');
+        body.append(link);
+      }catch(error){ body.textContent = 'خطا در دریافت فایل'; }
+    }else{
+      body.textContent = messageContent;
+    }
     const time = document.createElement('small');
     time.textContent = new Date(message.created_at).toLocaleString('fa-IR');
     bubble.append(sender,body,time);
     box.append(bubble);
-  });
+  }
   box.scrollTop = box.scrollHeight;
 }
 
@@ -1965,8 +2008,8 @@ async function sendChatImage(){
 async function sendChatMedia(){
   const file = $('chatAny').files[0];
   if(!file) return;
-  if(!activePeer){
-    status('ابتدا یک مخاطب انتخاب کنید.');
+  if(!activePeer && !activeGroup){
+    status('ابتدا یک مخاطب یا گروه انتخاب کنید.');
     $('chatAny').value = '';
     return;
   }
@@ -2013,11 +2056,22 @@ async function sendChatMedia(){
     content = 'FILE:' + JSON.stringify({name:file.name,path:'STORAGE:' + bucket + '/' + path});
   }
 
-  const {error} = await db.from('Messages').insert({
-    sender_id:currentUser.id,
-    receiver_id:activePeer.id,
-    content
-  });
+  let error;
+  if(activeGroup){
+    const result = await db.from('group_messages').insert({
+      group_id:activeGroup.id,
+      sender_id:currentUser.id,
+      content
+    });
+    error = result.error;
+  }else{
+    const result = await db.from('Messages').insert({
+      sender_id:currentUser.id,
+      receiver_id:activePeer.id,
+      content
+    });
+    error = result.error;
+  }
 
   $('chatAny').value = '';
   if(error){
@@ -2026,8 +2080,11 @@ async function sendChatMedia(){
   }
 
   status(kind + ' ارسال شد.');
-  await loadMessages();
-  await loadRecentChats();
+  if(activeGroup) await loadGroupMessages();
+  else{
+    await loadMessages();
+    await loadRecentChats();
+  }
 }
 
 function formatAudioDuration(seconds){
