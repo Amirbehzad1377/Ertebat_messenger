@@ -77,6 +77,12 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .composer{display:flex;align-items:center;gap:7px;margin-top:7px}
 .composer input{flex:1;min-width:0;margin:6px 0}
 .composer button{width:48px;min-width:48px;height:46px;padding:0;margin:0;font-size:25px;border-radius:10px}
+.audio-recorder-bar{display:flex;align-items:center;gap:8px;margin-top:8px;padding:9px;background:#263747;border:1px solid #536474;border-radius:10px}
+.audio-recorder-bar.hidden{display:none!important}
+.audio-recorder-timer{flex:1;color:#f3d58b;font-size:13px;font-variant-numeric:tabular-nums}
+.audio-recorder-bar button{width:auto;min-width:76px;margin:0;padding:9px 12px;font-size:12px}
+.audio-recorder-bar .audio-send{background:#21865a;color:#fff}
+.audio-recorder-bar .audio-cancel{background:#963e3e;color:#fff}
 .media-video{display:block;max-width:100%;max-height:280px;border-radius:10px;margin-top:5px}
 .file-link{display:inline-block;color:#fff;background:#405263;padding:10px;border-radius:8px;text-decoration:underline;overflow-wrap:anywhere}
 .empty{text-align:center;color:#b9c5cf;padding:20px}
@@ -208,8 +214,14 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </div>
 <div class="composer">
 <button id="attachButton" class="secondary" type="button" aria-label="افزودن رسانه">＋</button>
+<button id="recordAudioButton" class="secondary" type="button" aria-label="ضبط پیام صوتی" title="ضبط پیام صوتی">🎙️</button>
 <input id="message" placeholder="پیام خود را بنویسید...">
 <button id="send" type="button">ارسال</button>
+</div>
+<div id="audioRecorderBar" class="audio-recorder-bar hidden">
+  <span id="audioRecorderTimer" class="audio-recorder-timer">● در حال ضبط ۰۰:۰۰</span>
+  <button id="sendAudioRecording" class="audio-send" type="button">توقف و ارسال</button>
+  <button id="cancelAudioRecording" class="audio-cancel" type="button">لغو</button>
 </div>
 <input id="chatAny" type="file" accept="image/*,video/*,*/*">
 </div>
@@ -279,6 +291,12 @@ let replyingTo = null;
 let editingMessage = null;
 let reactionMap = new Map();
 let selectedForwardMessage = null;
+let audioRecorder = null;
+let audioChunks = [];
+let audioStream = null;
+let audioRecordingStartedAt = 0;
+let audioRecordingTimer = null;
+let discardAudioRecording = false;
 let longPressTimer = null;
 let notificationRegistration = null;
 let callWatchChannel = null;
@@ -867,6 +885,7 @@ function messagePreviewText(content){
   if(value === 'DELETED_FOR_EVERYONE') return 'این پیام حذف شده است';
   if(value.startsWith('IMAGE:')) return '📷 عکس';
   if(value.startsWith('VIDEO:')) return '🎬 فیلم';
+  if(value.startsWith('AUDIO:')) return '🎙️ پیام صوتی';
   if(value.startsWith('FILE:')) return '📎 فایل';
   return value.slice(0,180);
 }
@@ -1189,6 +1208,15 @@ async function loadMessages(){
         saveButton.addEventListener('click',()=>saveReceivedImage(img.src,saveButton));
         content.append(saveButton);
       }catch(error){ content.textContent = 'خطا در دریافت عکس'; }
+    }else if(messageContent.startsWith('AUDIO:')){
+      try{
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'metadata';
+        audio.style.cssText = 'display:block;width:min(260px,100%);height:42px;margin-top:5px;';
+        audio.src = await createPrivateMediaUrl(messageContent.slice(6));
+        content.append(audio);
+      }catch(error){ content.textContent = 'خطا در دریافت پیام صوتی'; }
     }else if(messageContent.startsWith('VIDEO:')){
       try{
         const video = document.createElement('video');
@@ -1326,6 +1354,7 @@ async function notifyIncoming(payload){
   const raw = String(msg.content || '');
   const preview = raw.startsWith('IMAGE:') ? '📷 عکس جدید' :
     raw.startsWith('VIDEO:') ? '🎬 فیلم جدید' :
+    raw.startsWith('AUDIO:') ? '🎙️ پیام صوتی جدید' :
     raw.startsWith('FILE:') ? '📎 فایل جدید' : raw.slice(0,100);
 
   try{
@@ -1776,6 +1805,110 @@ async function sendChatMedia(){
   await loadRecentChats();
 }
 
+function formatAudioDuration(seconds){
+  const value = Math.max(0,Math.floor(seconds));
+  return String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
+}
+
+function updateAudioRecordingTimer(){
+  const elapsed = Math.floor((Date.now()-audioRecordingStartedAt)/1000);
+  $('audioRecorderTimer').textContent = '● در حال ضبط ' + formatAudioDuration(elapsed);
+  if(elapsed >= 120 && audioRecorder?.state === 'recording'){
+    status('حداکثر زمان پیام صوتی ۲ دقیقه است؛ در حال آماده‌سازی ارسال...');
+    stopAndSendAudioRecording();
+  }
+}
+
+async function startAudioRecording(){
+  if(!activePeer){ status('ابتدا یک مخاطب انتخاب کنید.'); return; }
+  if(!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined'){
+    status('ضبط صدا در این مرورگر پشتیبانی نمی‌شود. از مرورگر Chrome استفاده کنید.');
+    return;
+  }
+  try{
+    audioStream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const mimeCandidates = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
+    const preferredType = mimeCandidates.find(type=>MediaRecorder.isTypeSupported(type));
+    audioRecorder = new MediaRecorder(audioStream,preferredType ? {mimeType:preferredType} : undefined);
+    audioChunks = [];
+    discardAudioRecording = false;
+    audioRecorder.ondataavailable = event=>{
+      if(event.data && event.data.size) audioChunks.push(event.data);
+    };
+    audioRecorder.onerror = ()=>{
+      status('هنگام ضبط صدا خطایی رخ داد.');
+      cancelAudioRecording();
+    };
+    audioRecorder.onstop = async()=>{
+      const recorder = audioRecorder;
+      const chunks = audioChunks.slice();
+      const shouldDiscard = discardAudioRecording;
+      audioRecorder = null;
+      audioChunks = [];
+      if(audioRecordingTimer){ clearInterval(audioRecordingTimer); audioRecordingTimer=null; }
+      if(audioStream){ audioStream.getTracks().forEach(track=>track.stop()); audioStream=null; }
+      $('audioRecorderBar').classList.add('hidden');
+      $('recordAudioButton').disabled = false;
+      if(shouldDiscard || !chunks.length) return;
+      const mimeType = recorder?.mimeType || chunks[0]?.type || 'audio/webm';
+      const blob = new Blob(chunks,{type:mimeType});
+      if(blob.size > 5*1024*1024){
+        status('حجم پیام صوتی بیش از ۵ مگابایت است؛ کوتاه‌تر ضبط کنید.');
+        return;
+      }
+      if(!activePeer || !currentUser){ status('گفت‌وگو بسته شد؛ پیام صوتی ارسال نشد.'); return; }
+      const ext = mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : 'webm';
+      const file = new File([blob],'voice-message.'+ext,{type:mimeType});
+      const path = currentUser.id + '/' + Date.now() + '-' +
+        Math.random().toString(36).slice(2) + '.' + ext;
+      status('در حال بارگذاری پیام صوتی...');
+      const {error:uploadError} = await db.storage.from('chat-files')
+        .upload(path,file,{contentType:mimeType,upsert:false});
+      if(uploadError){ status('بارگذاری پیام صوتی ناموفق بود: '+uploadError.message); return; }
+      const {error} = await db.from('Messages').insert({
+        sender_id:currentUser.id,
+        receiver_id:activePeer.id,
+        content:'AUDIO:STORAGE:chat-files/' + path
+      });
+      if(error){ status('صدا بارگذاری شد اما ارسال پیام ناموفق بود: '+error.message); return; }
+      status('پیام صوتی ارسال شد.');
+      await loadMessages();
+      await loadRecentChats();
+    };
+    audioRecordingStartedAt = Date.now();
+    audioRecorder.start(250);
+    $('audioRecorderBar').classList.remove('hidden');
+    $('recordAudioButton').disabled = true;
+    updateAudioRecordingTimer();
+    audioRecordingTimer = setInterval(updateAudioRecordingTimer,1000);
+    status('در حال ضبط صدا؛ برای ارسال «توقف و ارسال» را بزنید.');
+  }catch(error){
+    if(audioStream){ audioStream.getTracks().forEach(track=>track.stop()); audioStream=null; }
+    $('audioRecorderBar').classList.add('hidden');
+    $('recordAudioButton').disabled = false;
+    status('دسترسی به میکروفون ممکن نشد: '+(error.message || error));
+  }
+}
+
+function stopAndSendAudioRecording(){
+  if(audioRecorder?.state === 'recording'){
+    status('در حال آماده‌سازی پیام صوتی...');
+    audioRecorder.stop();
+  }
+}
+
+function cancelAudioRecording(){
+  if(!audioRecorder) return;
+  discardAudioRecording = true;
+  if(audioRecorder.state !== 'inactive') audioRecorder.stop();
+  else{
+    if(audioStream){ audioStream.getTracks().forEach(track=>track.stop()); audioStream=null; }
+    $('audioRecorderBar').classList.add('hidden');
+    $('recordAudioButton').disabled = false;
+  }
+  status('ضبط پیام صوتی لغو شد.');
+}
+
 async function sendMessage(){
   if(!activePeer){
     status('ابتدا یک مخاطب انتخاب کنید.');
@@ -1790,7 +1923,7 @@ async function sendMessage(){
     const target = {...editingMessage};
     if(target.sender_id !== currentUser.id ||
        target.content === 'DELETED_FOR_EVERYONE' ||
-       /^(IMAGE:|VIDEO:|FILE:)/.test(target.content)){
+       /^(IMAGE:|VIDEO:|AUDIO:|FILE:)/.test(target.content)){
       status('این پیام قابل ویرایش نیست.');
       cancelEdit();
       $('message').value = '';
@@ -1894,6 +2027,9 @@ if('Notification' in window && Notification.permission === 'granted'){
 $('choosePhoto').onclick = ()=>$('photo').click();
 $('send').onclick = sendMessage;
 $('attachButton').onclick = ()=>$('chatAny').click();
+$('recordAudioButton').onclick = startAudioRecording;
+$('sendAudioRecording').onclick = stopAndSendAudioRecording;
+$('cancelAudioRecording').onclick = cancelAudioRecording;
 $('chatAny').onchange = sendChatMedia;
 $('search').oninput = renderUsers;
 $('searchRecentChats').oninput = ()=>{
