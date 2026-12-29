@@ -17,7 +17,7 @@
   ],
   "icons": [
     {
-      "src": "./icon.svg?v=9",
+      "src": "./icon-9.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
