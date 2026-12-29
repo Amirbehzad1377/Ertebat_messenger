@@ -3378,7 +3378,7 @@ $('groupAdminOverlay').addEventListener('click',e=>{
 });
 $('saveGroupButton').onclick = createGroup;
 $('cancelGroupCreate').onclick = closeGroupCreator;
-$('groupMemberSearch').oninput = ()=>{
+if($('groupMemberSearch')) $('groupMemberSearch').oninput = ()=>{
   clearTimeout(groupSearchTimer);
   groupSearchTimer = setTimeout(()=>renderGroupMemberChoices(),300);
 };
@@ -3393,7 +3393,7 @@ if('Notification' in window && Notification.permission === 'granted'){
 }
 $('choosePhoto').onclick = ()=>$('photo').click();
 $('send').onclick = sendMessage;
-$('messageSearchInput').oninput = updateMessageSearch;
+if($('messageSearchInput')) $('messageSearchInput').oninput = updateMessageSearch;
 $('messageSearchPrev').onclick = ()=>moveMessageSearch(-1);
 $('messageSearchNext').onclick = ()=>moveMessageSearch(1);
 $('loadOlderMessages').onclick = ()=>{
@@ -3413,7 +3413,7 @@ $('sendAudioRecording').onclick = stopAndSendAudioRecording;
 $('cancelAudioRecording').onclick = cancelAudioRecording;
 $('chatAny').onchange = sendChatMedia;
 $('loadMoreUsers').onclick = ()=>loadUsers(($('search')?.value || ''),true);
-$('searchRecentChats').oninput = ()=>{
+if($('searchRecentChats')) $('searchRecentChats').oninput = ()=>{
   const query = $('searchRecentChats').value.trim().toLowerCase();
   [...$('recentChats').children].forEach(item=>{
     item.classList.toggle('hidden',
@@ -3424,7 +3424,7 @@ $('searchRecentChats').oninput = ()=>{
 $('replyMessage').onclick = startReplyToSelected;
 $('openReactionPicker').onclick = openReactionPicker;
 $('forwardMessage').onclick = openForwardPicker;
-$('forwardSearch').oninput = ()=>{
+if($('forwardSearch')) $('forwardSearch').oninput = ()=>{
   clearTimeout(forwardSearchTimer);
   forwardSearchTimer = setTimeout(()=>renderForwardContacts(),300);
 };
