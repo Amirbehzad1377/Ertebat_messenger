@@ -785,7 +785,9 @@ const db = createClient(SUPABASE_URL,SUPABASE_KEY,{
   }
 });
 const $ = id => document.getElementById(id);
-const profileEditMenu = $('profileEditMenu');
+/* Keep the profile menu reference globally accessible to every UI helper. */
+window.profileEditMenu = $('profileEditMenu');
+const profileEditMenu = window.profileEditMenu;
 
 let currentUser = null;
 let myProfile = null;
