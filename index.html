@@ -1606,9 +1606,8 @@ async function togglePinSelectedMessage(){
     return;
   }
   let query=db.from('pinned_messages')
-    .select('id')
-    .eq('message_type',message.is_group ? 'group' : 'private')
-    .eq('message_id',message.id);
+    .select('id,message_id')
+    .eq('message_type',message.is_group ? 'group' : 'private');
   let payload={
     message_type:message.is_group ? 'group' : 'private',
     message_id:message.id,
@@ -1635,9 +1634,16 @@ async function togglePinSelectedMessage(){
     return;
   }
   let result;
-  if(existing){
+  if(existing && String(existing.message_id) === String(message.id)){
     result=await db.from('pinned_messages').delete().eq('id',existing.id);
   }else{
+    if(existing){
+      const {error:removeError}=await db.from('pinned_messages').delete().eq('id',existing.id);
+      if(removeError){
+        status('برداشتن سنجاق قبلی ناموفق بود: '+removeError.message);
+        return;
+      }
+    }
     result=await db.from('pinned_messages').insert(payload);
   }
   if(result.error){
@@ -1645,7 +1651,9 @@ async function togglePinSelectedMessage(){
     return;
   }
   await refreshPinnedMessage();
-  status(existing ? 'سنجاق پیام برداشته شد.' : 'پیام برای همه اعضای گفت‌وگو سنجاق شد.');
+  status(existing && String(existing.message_id) === String(message.id)
+    ? 'سنجاق پیام برداشته شد.'
+    : 'پیام برای همه اعضای گفت‌وگو سنجاق شد.');
 }
 
 async function unpinActivePinnedMessage(){
