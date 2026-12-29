@@ -670,6 +670,23 @@ function cacheProfiles(rows){
   });
 }
 
+
+async function ensureProfilesLoaded(ids){
+  if(!currentUser) return;
+  const uniqueIds=[...new Set((ids || []).filter(id=>id && id !== currentUser.id))];
+  const now=Date.now();
+  const staleIds=uniqueIds.filter(id=>{
+    const updated=profileCacheUpdatedAt.get(id) || 0;
+    return !profileCache.has(id) || now-updated>180000;
+  });
+  if(!staleIds.length) return;
+  const {data,error}=await db.from('profiles')
+    .select('id,display_name,avatar_url,last_seen')
+    .in('id',staleIds);
+  if(error) throw error;
+  cacheProfiles(data);
+}
+
 async function searchProfiles(query,limit=40){
   let request = db.from('profiles')
     .select('id,display_name,avatar_url,last_seen')
@@ -869,11 +886,20 @@ function renderGroupAdminChoices(){
   });
 }
 
-function openGroupAdminManager(){
+async function openGroupAdminManager(){
   if(!activeGroup || activeGroup.created_by !== currentUser.id){
     status('فقط سازنده گروه می‌تواند مدیران را تعیین کند.');
     return;
   }
+  const groupId=activeGroup.id;
+  const memberIds=[...(activeGroup.member_ids || [])];
+  try{
+    await ensureProfilesLoaded(memberIds);
+  }catch(error){
+    status('دریافت مشخصات اعضای گروه ناموفق بود: '+error.message);
+    return;
+  }
+  if(!activeGroup || activeGroup.id !== groupId) return;
   groupAdminSelection=new Set(activeGroup.admin_ids || []);
   renderGroupAdminChoices();
   $('groupAdminOverlay').classList.remove('hidden');
@@ -1036,7 +1062,10 @@ async function loadGroupMessages(){
     !hiddenForMe.has(String(message.id)) &&
     !deletedForEveryone.has(String(message.id))
   );
-  await warmPrivateMediaUrls(visibleGroupMessages);
+  await Promise.all([
+    warmPrivateMediaUrls(visibleGroupMessages),
+    ensureProfilesLoaded(visibleGroupMessages.map(message=>message.sender_id))
+  ]);
   if(!activeGroup || activeGroup.id !== groupId) return;
   const box = $('messages');
   box.replaceChildren();
