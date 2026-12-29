@@ -1111,8 +1111,7 @@ async function watchCallInvitations(){
       filter:'caller_id=eq.' + currentUser.id
     },payload=>handleOutgoingInvitationUpdate(payload.new))
     .on('postgres_changes',{
-      event:'DELETE',schema:'public',table:'call_invitations',
-      filter:'receiver_id=eq.' + currentUser.id
+      event:'DELETE',schema:'public',table:'call_invitations'
     },payload=>{
       if(incomingCall && payload.old?.id === incomingCall.id){
         incomingCall = null;
