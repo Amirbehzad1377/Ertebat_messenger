@@ -42,6 +42,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .reply-preview.hidden{display:none!important}
 .reply-preview-text{flex:1;min-width:0;font-size:12px;color:#e8d8b5;overflow-wrap:anywhere}
 .reply-preview button{width:30px;min-width:30px;height:30px;padding:0;margin:0;background:#405263}
+.edit-preview{border-right-color:#70b8e8}
 .msg{user-select:none;-webkit-user-select:none;touch-action:pan-y;cursor:pointer}
 .topline{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .topline button{width:auto;padding:9px 13px}
@@ -164,10 +165,15 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <div id="messages"></div>
 <div id="messageMenu" class="message-menu hidden">
 <button id="replyMessage" class="secondary">پاسخ</button>
+<button id="editMessage" class="secondary hidden">ویرایش</button>
 <button id="copyMessage" class="secondary">کپی</button>
 <button id="shareMessage" class="secondary">اشتراک‌گذاری</button>
 <button id="deleteForMe" class="danger">حذف برای خودم</button>
 <button id="deleteForEveryone" class="danger hidden">حذف برای همه</button>
+</div>
+<div id="editPreview" class="reply-preview edit-preview hidden">
+  <div id="editPreviewText" class="reply-preview-text"></div>
+  <button id="cancelEdit" type="button" aria-label="لغو ویرایش">×</button>
 </div>
 <div id="replyPreview" class="reply-preview hidden">
   <div id="replyPreviewText" class="reply-preview-text"></div>
@@ -234,6 +240,7 @@ let typingHideTimer = null;
 let presenceTimer = null;
 let selectedMessage = null;
 let replyingTo = null;
+let editingMessage = null;
 let longPressTimer = null;
 let notificationRegistration = null;
 let callWatchChannel = null;
@@ -647,6 +654,7 @@ async function loadRecentChats(){
 function openChat(peer){
   stopTypingListener();
   cancelReply();
+  cancelEdit();
   activePeer = peer;
   $('callActions').classList.remove('hidden');
   startTypingListener(peer);
@@ -728,9 +736,37 @@ function cancelReply(){
   if($('replyPreviewText')) $('replyPreviewText').textContent = '';
 }
 
+function startEditSelected(){
+  if(!selectedMessage || selectedMessage.sender_id !== currentUser.id) return;
+  const message = {...selectedMessage};
+  if(!message.content || message.content === 'DELETED_FOR_EVERYONE' ||
+     /^(IMAGE:|VIDEO:|FILE:)/.test(message.content)) return;
+  hideMessageMenu();
+  cancelReply();
+  editingMessage = message;
+  $('message').value = message.content;
+  $('message').placeholder = 'متن پیام را ویرایش کنید...';
+  $('editPreviewText').textContent = 'در حال ویرایش پیام: ' + messagePreviewText(message.content);
+  $('editPreview').classList.remove('hidden');
+  $('send').textContent = 'ذخیره';
+  $('message').focus();
+}
+
+function cancelEdit(){
+  editingMessage = null;
+  if($('editPreview')) $('editPreview').classList.add('hidden');
+  if($('editPreviewText')) $('editPreviewText').textContent = '';
+  if($('message')) $('message').placeholder = 'پیام خود را بنویسید...';
+  if($('send')) $('send').textContent = 'ارسال';
+}
+
 function showMessageMenu(message,x,y){
   selectedMessage = message;
   $('deleteForEveryone').classList.toggle('hidden',message.sender_id !== currentUser.id);
+  const isPlainOwnText = message.sender_id === currentUser.id &&
+    !!message.content && message.content !== 'DELETED_FOR_EVERYONE' &&
+    !/^(IMAGE:|VIDEO:|FILE:)/.test(message.content);
+  $('editMessage').classList.toggle('hidden',!isPlainOwnText);
   const menu = $('messageMenu');
   menu.classList.remove('hidden');
   const left = Math.max(8,Math.min(x,window.innerWidth-menu.offsetWidth-8));
@@ -1006,7 +1042,7 @@ async function loadMessages(){
 
     const time = document.createElement('small');
     time.textContent = new Date(item.created_at)
-      .toLocaleString('fa-IR');
+      .toLocaleString('fa-IR') + (item.edited_at ? ' · ویرایش‌شده' : '');
 
     if(item.sender_id === myId){
       const receiptStatus = receiptMap.get(String(item.id));
@@ -1541,6 +1577,34 @@ async function sendMessage(){
 
   if(!content) return;
 
+  if(editingMessage){
+    const target = {...editingMessage};
+    if(target.sender_id !== currentUser.id ||
+       target.content === 'DELETED_FOR_EVERYONE' ||
+       /^(IMAGE:|VIDEO:|FILE:)/.test(target.content)){
+      status('این پیام قابل ویرایش نیست.');
+      cancelEdit();
+      $('message').value = '';
+      return;
+    }
+    const {data,error} = await db.from('Messages')
+      .update({content,edited_at:new Date().toISOString()})
+      .eq('id',target.id)
+      .eq('sender_id',currentUser.id)
+      .select('id')
+      .maybeSingle();
+    if(error || !data){
+      status('ویرایش پیام انجام نشد: '+(error?.message || 'پیام پیدا نشد یا اجازه ویرایش ندارید.'));
+      return;
+    }
+    $('message').value = '';
+    cancelEdit();
+    status('پیام ویرایش شد.');
+    await loadMessages();
+    await loadRecentChats();
+    return;
+  }
+
   const {error} = await db.from('Messages').insert({
     sender_id:currentUser.id,
     receiver_id:activePeer.id,
@@ -1632,6 +1696,11 @@ $('searchRecentChats').oninput = ()=>{
   });
 };
 $('replyMessage').onclick = startReplyToSelected;
+$('editMessage').onclick = startEditSelected;
+$('cancelEdit').onclick = ()=>{
+  cancelEdit();
+  $('message').value = '';
+};
 $('cancelReply').onclick = cancelReply;
 $('copyMessage').onclick = copySelectedMessage;
 $('shareMessage').onclick = shareSelectedMessage;
