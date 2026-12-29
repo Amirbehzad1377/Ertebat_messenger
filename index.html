@@ -270,6 +270,116 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 .chat-peer-avatar{width:42px;height:42px;flex:0 0 42px;border-radius:50%;object-fit:cover;border:2px solid #d6ad50;background:#20384a}
 #chatTitle{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+
+/* Contacts layout: compact circular favorites and right-aligned profile list */
+#favoriteContacts{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-start;
+  justify-content:flex-start;
+  gap:12px 10px;
+  padding:7px 2px 10px;
+}
+#favoriteContacts .favorite-contact-circle{
+  width:66px;
+  min-width:66px;
+  min-height:0;
+  margin:0;
+  padding:2px 0 4px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:flex-start;
+  gap:6px;
+  background:transparent;
+  color:#edf5fa;
+  border:0;
+  border-radius:12px;
+}
+#favoriteContacts .favorite-avatar-wrap{
+  position:relative;
+  display:block;
+  width:48px;
+  height:48px;
+  flex:0 0 48px;
+}
+#favoriteContacts .favorite-avatar-wrap img{
+  display:block;
+  width:48px;
+  height:48px;
+  border-radius:50%;
+  object-fit:cover;
+  border:2px solid #d6ad50;
+  padding:2px;
+  background:#172b3b;
+}
+#favoriteContacts .favorite-star-badge{
+  position:absolute;
+  right:-3px;
+  bottom:-2px;
+  width:19px;
+  height:19px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border:2px solid #142a3b;
+  border-radius:50%;
+  background:#d6ad50;
+  color:#17212b;
+}
+#favoriteContacts .favorite-star-badge svg{
+  width:11px;
+  height:11px;
+  fill:currentColor;
+  stroke:currentColor;
+  stroke-width:1;
+}
+#favoriteContacts .favorite-contact-name{
+  display:block;
+  width:66px;
+  overflow:hidden;
+  color:#dce8ef;
+  font-size:10px;
+  line-height:1.4;
+  text-align:center;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#users .useritem{
+  direction:rtl;
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:11px;
+  min-height:62px;
+  margin:0;
+  padding:7px 2px;
+  border:0;
+  border-bottom:1px solid #ffffff0d;
+  border-radius:0;
+  background:transparent;
+  text-align:right;
+}
+#users .useritem img{
+  flex:0 0 44px;
+  width:44px;
+  height:44px;
+  border:2px solid #31516a;
+  border-radius:50%;
+}
+#users .useritem .user-info{
+  flex:0 1 auto;
+  min-width:0;
+  text-align:right;
+}
+#users .useritem strong{
+  color:#f5f7fa;
+  font-size:13px;
+  font-weight:600;
+}
+#users .useritem small,#users .useritem .contact-action{display:none!important}
+#users .useritem:active{background:#1b3447}
+
 </style>
 </head>
 <body>
@@ -1073,12 +1183,36 @@ function makeContactRow(p,isFavorite){
 }
 
 function renderFavoriteContacts(){
-  $('favoriteContacts').replaceChildren();
+  const container = $('favoriteContacts');
+  container.replaceChildren();
   if(!favoriteContacts.length){
-    $('favoriteContacts').innerHTML = '<p class="empty">هنوز مخاطب موردعلاقه‌ای اضافه نکرده‌اید.</p>';
+    container.innerHTML = '<p class="empty">هنوز مخاطب موردعلاقه‌ای اضافه نکرده‌اید.</p>';
     return;
   }
-  favoriteContacts.forEach(p=>$('favoriteContacts').append(makeContactRow(p,true)));
+  favoriteContacts.forEach(profile=>{
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'favorite-contact-circle';
+    item.title = (profile.display_name || 'کاربر ارتباط') + ' · مخاطب موردعلاقه';
+    const avatarWrap = document.createElement('span');
+    avatarWrap.className = 'favorite-avatar-wrap';
+    const avatar = document.createElement('img');
+    avatar.loading = 'lazy';
+    avatar.decoding = 'async';
+    avatar.src = profile.avatar_url || defaultAvatar;
+    avatar.alt = '';
+    const star = document.createElement('span');
+    star.className = 'favorite-star-badge';
+    star.setAttribute('aria-hidden','true');
+    star.innerHTML = '<svg viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9L12 2.8Z"/></svg>';
+    const name = document.createElement('span');
+    name.className = 'favorite-contact-name';
+    name.textContent = profile.display_name || 'کاربر ارتباط';
+    avatarWrap.append(avatar,star);
+    item.append(avatarWrap,name);
+    item.addEventListener('click',()=>openChat(profile));
+    container.append(item);
+  });
 }
 
 async function toggleFavoriteContact(profile,isFavorite){
