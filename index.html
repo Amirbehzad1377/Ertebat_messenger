@@ -140,6 +140,79 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .call-controls .muted-control{background:#405263;color:#fff}
 @media(max-width:420px){.call-videos video{height:160px}.call-actions button{width:38px;height:38px}}
 
+
+/* Ertebat modern messenger layout */
+body:has(#app:not(.hidden))>header{display:none}
+main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
+#status{margin:8px 4px;padding:8px 12px;border-radius:12px;background:#172b3b;border:1px solid #28485f;color:#c9e8f7}
+#app{position:relative;min-height:calc(100dvh - 20px);padding-bottom:86px}
+#app>.panel[data-app-tab]{display:none;margin:0 0 12px;padding:16px 14px;background:linear-gradient(155deg,#172b3b,#101f2c);border:1px solid rgba(101,199,255,.13);border-radius:18px;box-shadow:0 8px 28px #0002}
+#app>.panel.active-tab{display:block}
+#app>.panel h3{margin:4px 0 14px;color:#f0d28e;font-size:17px}
+#app>.panel input:not([type=file]){height:46px;background:#0d1a25;border:1px solid #29465b;border-radius:13px;padding:0 14px;color:#f5f7fa}
+#app>.panel input:focus,.forward-card input:focus{outline:2px solid #4aa9d8;border-color:transparent}
+#app>.panel button{border-radius:13px;min-height:42px}
+#app .topline{min-height:54px}
+#app .profile{gap:12px}
+#app .avatar{width:50px;height:50px;border:2px solid #d6ad50;padding:2px}
+#app .profile strong{font-size:15px;color:#fff}
+#app .profile small{display:block;margin-top:4px;color:#91a9ba;font-size:11px}
+#app .profile-actions{gap:7px}
+#app .profile-actions button{width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;font-size:18px}
+#app>.panel[data-app-tab="chats"] h3{font-size:20px}
+#recentChats .useritem,#favoriteContacts .useritem,#users .useritem{min-height:74px;padding:11px 4px;border-bottom:1px solid #ffffff12}
+#recentChats .useritem img,#favoriteContacts .useritem img,#users .useritem img{width:49px;height:49px;border:1px solid #31516a}
+#recentChats .useritem strong,#favoriteContacts .useritem strong,#users .useritem strong{font-size:14px}
+#recentChats .useritem small,#favoriteContacts .useritem small,#users .useritem small{font-size:11px;color:#91a9ba}
+#recentChats .contact-action,#favoriteContacts .contact-action,#users .contact-action{border-radius:18px;padding:7px 10px}
+#groupsList .group-row{min-height:72px;padding:10px 4px;border-bottom:1px solid #ffffff12}
+#groupsList .group-badge{width:49px;height:49px;background:linear-gradient(145deg,#244a65,#172b3b);border:1px solid #3c6b8a;color:#f0d28e}
+#groupsList .group-row-info strong{font-size:14px}
+#groupsList .group-row-info small{color:#91a9ba;font-size:11px}
+#bottomNav{position:fixed;z-index:90;bottom:0;left:50%;transform:translateX(-50%);width:min(650px,100%);height:72px;padding:7px 10px calc(7px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-around;gap:4px;background:rgba(12,27,39,.96);border-top:1px solid #29465b;backdrop-filter:blur(18px)}
+#bottomNav .nav-tab{width:25%;height:56px;min-height:56px;margin:0;padding:5px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:transparent;color:#91a9ba;border-radius:13px;font-size:10px;font-weight:500}
+#bottomNav .nav-tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#bottomNav .nav-tab.active{color:#f4d58c;background:#1b3447}
+#bottomNav .nav-tab.active svg{filter:drop-shadow(0 0 5px #d6ad5066)}
+#app.chat-open #bottomNav{display:none}
+#app.chat-open>#chatPanel{display:flex;position:fixed;z-index:100;inset:0;width:min(650px,100%);height:100dvh;max-height:100dvh;margin:0 auto;padding:0;border:0;border-radius:0;background:#0d1b27;flex-direction:column;overflow:hidden}
+#chatPanel>.topline{flex:0 0 auto;padding:10px 12px;background:#172b3b;border-bottom:1px solid #29465b;min-height:64px}
+#chatPanel #chatTitle{color:#fff;font-size:16px;flex:1}
+#chatPanel #back{width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;font-size:0;background:#203d52}
+#chatPanel #back:after{content:"→";font-size:23px;color:#f0d28e}
+#chatPanel .call-actions button{width:40px;height:40px;min-height:40px;border-radius:50%;background:#203d52;color:#e9f4fb}
+#chatPanel #conversation{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;color:#9eb4c3}
+#chatPanel #chatArea{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+#chatPanel #messages{flex:1;min-height:180px;height:auto;overflow:auto;background-color:#0b1822;background-image:radial-gradient(#29465b55 .7px,transparent .7px);background-size:18px 18px;border-radius:14px;padding:12px}
+#chatPanel .msg{max-width:84%;padding:10px 13px;margin:5px 0 9px;border-radius:16px;background:#20394b;color:#f1f5f8;box-shadow:0 1px 2px #0003}
+#chatPanel .msg.mine{margin-right:auto;background:linear-gradient(135deg,#275b78,#1e4964);border:1px solid #34799d;color:#fff;border-bottom-right-radius:4px}
+#chatPanel .msg:not(.mine){margin-left:auto;border-bottom-left-radius:4px}
+#chatPanel .msg small{color:#a9c5d5;font-size:10px}
+#chatPanel .composer{flex:0 0 auto;padding:6px 0 0;gap:7px}
+#chatPanel .composer input{height:48px;margin:0;border-radius:24px;background:#172b3b;border:1px solid #29465b;padding:0 16px}
+#chatPanel .composer button{width:46px;height:46px;min-width:46px;min-height:46px;border-radius:50%;background:#d6ad50;color:#17212b;font-size:20px}
+#chatPanel .composer #attachButton,#chatPanel .composer #recordAudioButton{background:#203d52;color:#d9e8f1}
+#chatPanel .message-search{background:#172b3b;padding:5px;border-radius:12px}
+#chatPanel .message-search input{height:38px}
+#chatPanel #loadOlderMessages{width:100%;background:#203d52}
+#chatPanel .pinned-message-banner{border-color:#3a789a;background:#173248}
+#chatPanel .reply-preview{background:#173248;border-right-color:#d6ad50}
+#chatPanel .message-menu{max-height:70vh;overflow:auto;flex-direction:column;align-items:stretch}
+#chatPanel .message-menu button{width:100%;text-align:right;background:#203d52}
+#chatPanel .message-menu button.danger{background:#963e3e}
+.forward-card,.call-card{background:#142a3b;border:1px solid #31536a;border-radius:20px}
+.forward-card input{height:46px;background:#0d1a25;border:1px solid #29465b;color:#fff;border-radius:12px}
+.forward-contact{border-radius:13px;background:#1d3a50}
+.forward-cancel{border-radius:12px}
+#app .empty{color:#8fa9ba}
+#app .secondary{background:#203d52;color:#e5f1f7}
+#app .danger{background:#8d3e48;color:#fff}
+#app button:disabled{opacity:.55}
+@media(min-width:650px){
+ main{padding-top:18px}
+ #app>.panel[data-app-tab]{margin-top:4px}
+ #app.chat-open>#chatPanel{border-left:1px solid #29465b;border-right:1px solid #29465b}
+}
 </style>
 </head>
 <body>
@@ -170,7 +243,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 
 <section id="app" class="hidden">
 
-<div class="panel">
+<div class="panel" id="profilePanel">
 <div class="topline">
 <div class="profile">
 <img id="myAvatar" class="avatar" alt="عکس پروفایل">
@@ -192,31 +265,31 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 
 </div>
 
-<div class="panel">
-<h3>گفت‌وگوهای اخیر</h3>
+<div class="panel" id="recentPanel">
+<h3>گفت‌وگوها</h3>
 <input id="searchRecentChats" placeholder="جست‌وجوی گفت‌وگوها...">
 <div id="recentChats">
 <p class="empty">در حال دریافت گفت‌وگوها...</p>
 </div>
 </div>
 
-<div class="panel">
+<div class="panel" id="groupsPanel">
 <div class="topline">
-<h3>گروه‌های من</h3>
+<h3>گروه‌ها</h3>
 <button id="createGroupButton" class="contact-action secondary" type="button">＋ ساخت گروه</button>
 </div>
 <div id="groupsList"><p class="empty">در حال دریافت گروه‌ها...</p></div>
 </div>
 
-<div class="panel">
+<div class="panel" id="favoritesPanel">
 <h3>مخاطبین موردعلاقه</h3>
 <div id="favoriteContacts">
 <p class="empty">در حال دریافت مخاطبین...</p>
 </div>
 </div>
 
-<div class="panel">
-<h3>همه کاربران ارتباط</h3>
+<div class="panel" id="usersPanel">
+<h3>همه مخاطبین</h3>
 <input id="search" placeholder="جست‌وجوی کاربران...">
 <div id="users">
 <p class="empty">در حال دریافت کاربران...</p>
@@ -224,7 +297,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <button id="loadMoreUsers" class="secondary hidden" type="button">نمایش کاربران بیشتر</button>
 </div>
 
-<div class="panel">
+<div class="panel" id="chatPanel">
 <div class="topline">
 <h3 id="chatTitle">گفت‌وگو</h3>
 <button id="manageGroupAdmins" class="contact-action secondary hidden" type="button">مدیریت مدیران</button>
@@ -293,6 +366,16 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </div>
 </div>
 
+<nav id="bottomNav" aria-label="ناوبری اصلی">
+<button type="button" data-tab-target="chats" class="nav-tab active" aria-label="گفت‌وگوها">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1-4A7.5 7.5 0 1 1 20 11.5Z"/></svg><span>گفت‌وگوها</span></button>
+<button type="button" data-tab-target="groups" class="nav-tab" aria-label="گروه‌ها">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 2-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 14c2 .5 3 2 3 4"/></svg><span>گروه‌ها</span></button>
+<button type="button" data-tab-target="contacts" class="nav-tab" aria-label="مخاطبین">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 2.8-6 7-6s7 2 7 6"/></svg><span>مخاطبین</span></button>
+<button type="button" data-tab-target="settings" class="nav-tab" aria-label="تنظیمات">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19 13.5 2 1.5-2 3-2.5-1-2 1-.5 2.5h-4L9.5 18l-2-1L5 18l-2-3 2-1.5v-3L3 9l2-3 2.5 1 2-1L10 3.5h4L14.5 6l2 1L19 6l2 3-2 1.5Z"/></svg><span>تنظیمات</span></button>
+</nav>
 <div id="groupCreateOverlay" class="forward-overlay hidden" role="dialog" aria-modal="true" aria-label="ساخت گروه جدید">
 <div class="forward-card">
 <h3>ساخت گروه جدید</h3>
@@ -462,7 +545,50 @@ async function registerNotificationWorker(){
   return notificationRegistration;
 }
 
+function setupAppNavigation(){
+  const tabs={
+    settings:['profilePanel'],
+    chats:['recentPanel'],
+    groups:['groupsPanel'],
+    contacts:['favoritesPanel','usersPanel'],
+    chat:['chatPanel']
+  };
+  Object.entries(tabs).forEach(([tab,ids])=>{
+    ids.forEach(id=>{
+      const panel=$(id);
+      if(panel) panel.dataset.appTab=tab;
+    });
+  });
+  const nav=$('bottomNav');
+  if(nav && !nav.dataset.bound){
+    nav.dataset.bound='1';
+    nav.querySelectorAll('[data-tab-target]').forEach(button=>{
+      button.addEventListener('click',()=>{
+        if($('app').classList.contains('chat-open')) return;
+        const target=button.dataset.tabTarget;
+        Object.entries(tabs).forEach(([tab,ids])=>{
+          ids.forEach(id=>{
+            const panel=$(id);
+            if(panel) panel.classList.toggle('active-tab',tab===target);
+          });
+        });
+        nav.querySelectorAll('[data-tab-target]').forEach(item=>{
+          const active=item===button;
+          item.classList.toggle('active',active);
+          item.setAttribute('aria-current',active?'page':'false');
+        });
+        $('app').dataset.activeTab=target;
+        window.scrollTo({top:0,behavior:'smooth'});
+      });
+    });
+  }
+  const initial=$('app').dataset.activeTab || 'chats';
+  const initialButton=nav?.querySelector('[data-tab-target="'+initial+'"]') || nav?.querySelector('[data-tab-target="chats"]');
+  if(initialButton) initialButton.click();
+}
+
 function showApp(user){
+  setupAppNavigation();
   currentUser = user;
   startPresence();
   $('auth').classList.add('hidden');
@@ -1022,6 +1148,7 @@ async function loadGroups(){
 }
 
 function openGroup(group){
+  $('app').classList.add('chat-open');
   resetMessageSearch();
   stopTypingListener();
   cancelReply();
@@ -1328,6 +1455,7 @@ async function loadRecentChats(){
   }
 }
 function openChat(peer){
+  $('app').classList.add('chat-open');
   resetMessageSearch();
   stopTypingListener();
   cancelReply();
