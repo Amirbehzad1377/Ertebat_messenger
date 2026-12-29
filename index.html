@@ -38,6 +38,10 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .message-menu.hidden{display:none!important}
 .message-menu button{width:auto;margin:0;padding:9px 12px;font-size:13px}
 .message-menu .danger{background:#963e3e;color:white}
+.reply-preview{display:flex;align-items:center;gap:8px;padding:8px 10px;margin:6px 0;background:#263747;border-right:3px solid #d6ad50;border-radius:8px}
+.reply-preview.hidden{display:none!important}
+.reply-preview-text{flex:1;min-width:0;font-size:12px;color:#e8d8b5;overflow-wrap:anywhere}
+.reply-preview button{width:30px;min-width:30px;height:30px;padding:0;margin:0;background:#405263}
 .msg{user-select:none;-webkit-user-select:none;touch-action:pan-y;cursor:pointer}
 .topline{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .topline button{width:auto;padding:9px 13px}
@@ -159,10 +163,15 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <div id="typingStatus" class="hidden" style="color:#e5bd63;font-size:12px;padding:5px 8px">در حال نوشتن...</div>
 <div id="messages"></div>
 <div id="messageMenu" class="message-menu hidden">
+<button id="replyMessage" class="secondary">پاسخ</button>
 <button id="copyMessage" class="secondary">کپی</button>
 <button id="shareMessage" class="secondary">اشتراک‌گذاری</button>
 <button id="deleteForMe" class="danger">حذف برای خودم</button>
 <button id="deleteForEveryone" class="danger hidden">حذف برای همه</button>
+</div>
+<div id="replyPreview" class="reply-preview hidden">
+  <div id="replyPreviewText" class="reply-preview-text"></div>
+  <button id="cancelReply" type="button" aria-label="لغو پاسخ">×</button>
 </div>
 <div class="composer">
 <button id="attachButton" class="secondary" type="button" aria-label="افزودن رسانه">＋</button>
@@ -224,6 +233,7 @@ let typingChannel = null;
 let typingHideTimer = null;
 let presenceTimer = null;
 let selectedMessage = null;
+let replyingTo = null;
 let longPressTimer = null;
 let notificationRegistration = null;
 let callWatchChannel = null;
@@ -636,6 +646,7 @@ async function loadRecentChats(){
 
 function openChat(peer){
   stopTypingListener();
+  cancelReply();
   activePeer = peer;
   $('callActions').classList.remove('hidden');
   startTypingListener(peer);
@@ -690,6 +701,31 @@ async function sendTypingSignal(){
 function hideMessageMenu(){
   $('messageMenu').classList.add('hidden');
   selectedMessage = null;
+}
+
+function messagePreviewText(content){
+  const value = String(content || '');
+  if(value === 'DELETED_FOR_EVERYONE') return 'این پیام حذف شده است';
+  if(value.startsWith('IMAGE:')) return '📷 عکس';
+  if(value.startsWith('VIDEO:')) return '🎬 فیلم';
+  if(value.startsWith('FILE:')) return '📎 فایل';
+  return value.slice(0,180);
+}
+
+function startReplyToSelected(){
+  if(!selectedMessage) return;
+  const message = {...selectedMessage};
+  hideMessageMenu();
+  replyingTo = message;
+  $('replyPreviewText').textContent = 'پاسخ به: ' + messagePreviewText(message.content);
+  $('replyPreview').classList.remove('hidden');
+  $('message').focus();
+}
+
+function cancelReply(){
+  replyingTo = null;
+  if($('replyPreview')) $('replyPreview').classList.add('hidden');
+  if($('replyPreviewText')) $('replyPreviewText').textContent = '';
 }
 
 function showMessageMenu(message,x,y){
@@ -880,6 +916,7 @@ async function loadMessages(){
   const visibleMessages = (data || []).filter(
     item=>!deletedIds.has(String(item.id))
   );
+  const messageById = new Map(visibleMessages.map(item=>[String(item.id),item]));
 
   const sentIds = visibleMessages
     .filter(item=>item.sender_id === myId)
@@ -980,6 +1017,17 @@ async function loadMessages(){
       time.append(ticks);
     }
 
+    if(item.reply_to_id){
+      const original = messageById.get(String(item.reply_to_id));
+      const quote = document.createElement('div');
+      quote.className = 'reply-preview';
+      quote.style.margin = '0 0 7px';
+      quote.style.padding = '6px 8px';
+      quote.textContent = original
+        ? 'پاسخ به: ' + messagePreviewText(original.content)
+        : 'پاسخ به یک پیام';
+      div.append(quote);
+    }
     div.append(content,time);
     div.addEventListener('contextmenu',e=>{
       e.preventDefault();
@@ -1496,7 +1544,8 @@ async function sendMessage(){
   const {error} = await db.from('Messages').insert({
     sender_id:currentUser.id,
     receiver_id:activePeer.id,
-    content:content
+    content:content,
+    reply_to_id:replyingTo?.id || null
   });
 
   if(error){
@@ -1505,6 +1554,7 @@ async function sendMessage(){
   }
 
   $('message').value = '';
+  cancelReply();
 
   status('پیام ارسال شد.');
 
@@ -1581,6 +1631,8 @@ $('searchRecentChats').oninput = ()=>{
     );
   });
 };
+$('replyMessage').onclick = startReplyToSelected;
+$('cancelReply').onclick = cancelReply;
 $('copyMessage').onclick = copySelectedMessage;
 $('shareMessage').onclick = shareSelectedMessage;
 $('deleteForMe').onclick = deleteMessageForMe;
