@@ -1572,9 +1572,24 @@ async function refreshPinnedMessage(){
     status('جزئیات پیام سنجاق‌شده دریافت نشد: '+messageError.message);
     return;
   }
+  let hiddenByDeletion=false;
+  if(message && pin.message_type === 'group'){
+    const {data:deletionRows,error:deletionError}=await db.from('group_message_deletions')
+      .select('scope,user_id')
+      .eq('group_message_id',message.id)
+      .or('scope.eq.everyone,user_id.eq.'+currentUser.id);
+    if(deletionError){
+      banner.classList.add('hidden');
+      status('وضعیت حذف پیام سنجاق‌شده دریافت نشد: '+deletionError.message);
+      return;
+    }
+    hiddenByDeletion=(deletionRows || []).some(row=>
+      row.scope === 'everyone' || (row.scope === 'me' && row.user_id === currentUser.id)
+    );
+  }
   activePinnedRecord=pin;
   const preview=message
-    ? messagePreviewText(message.content === 'DELETED_FOR_EVERYONE' ? 'پیام حذف شده است' : message.content)
+    ? messagePreviewText(hiddenByDeletion || message.content === 'DELETED_FOR_EVERYONE' ? 'پیام حذف شده است' : message.content)
     : 'پیام دیگر در دسترس نیست';
   const senderName=message?.sender_id === currentUser.id
     ? (myProfile?.display_name || 'شما')
