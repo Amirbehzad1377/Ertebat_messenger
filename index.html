@@ -191,6 +191,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 <div class="panel">
 <div class="topline">
 <h3 id="chatTitle">گفت‌وگو</h3>
+<button id="manageGroupAdmins" class="contact-action secondary hidden" type="button">مدیریت مدیران</button>
 <div class="call-actions hidden" id="callActions">
 <button id="audioCallButton" class="secondary" type="button" title="تماس صوتی" aria-label="تماس صوتی">☎</button>
 <button id="videoCallButton" class="secondary" type="button" title="تماس تصویری" aria-label="تماس تصویری">▣</button>
@@ -255,6 +256,16 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 </div>
 </div>
 
+<div id="groupAdminOverlay" class="forward-overlay hidden" role="dialog" aria-modal="true" aria-label="مدیریت مدیران گروه">
+  <div class="forward-card">
+    <h3>مدیریت مدیران گروه</h3>
+    <p class="empty">اعضای مورداعتماد را به‌عنوان مدیر انتخاب یا از مدیریت خارج کنید. فقط سازنده گروه می‌تواند این فهرست را تغییر دهد.</p>
+    <div id="groupAdminList" class="forward-list"></div>
+    <button id="saveGroupAdmins" type="button">ذخیره مدیران</button>
+    <button id="cancelGroupAdmins" class="forward-cancel" type="button">انصراف</button>
+  </div>
+</div>
+
 <div id="forwardOverlay" class="forward-overlay hidden" role="dialog" aria-modal="true" aria-label="ارسال پیام به مخاطب">
   <div class="forward-card">
     <h3>ارسال پیام به مخاطب</h3>
@@ -310,6 +321,7 @@ let myProfile = null;
 let activePeer = null;
 let activeGroup = null;
 let groupMemberSelection = new Set();
+let groupAdminSelection = new Set();
 let profiles = [];
 let favoriteContacts = [];
 let channel = null;
@@ -678,6 +690,75 @@ function closeGroupCreator(){
   groupMemberSelection = new Set();
 }
 
+function renderGroupAdminChoices(){
+  if(!activeGroup) return;
+  const list = $('groupAdminList');
+  list.replaceChildren();
+  const members = (activeGroup.member_ids || []).filter(id=>id !== activeGroup.created_by);
+  const memberProfiles = members.map(id=>profiles.find(profile=>profile.id === id) || {id,display_name:'عضو گروه'});
+  if(!memberProfiles.length){
+    const empty=document.createElement('p');
+    empty.className='empty';
+    empty.textContent='عضو دیگری در این گروه وجود ندارد.';
+    list.append(empty);
+    return;
+  }
+  memberProfiles.forEach(profile=>{
+    const label=document.createElement('label');
+    label.className='group-member-option';
+    const checkbox=document.createElement('input');
+    checkbox.type='checkbox';
+    checkbox.value=profile.id;
+    checkbox.checked=groupAdminSelection.has(profile.id);
+    checkbox.addEventListener('change',()=>{
+      if(checkbox.checked) groupAdminSelection.add(profile.id);
+      else groupAdminSelection.delete(profile.id);
+    });
+    const name=document.createElement('span');
+    name.textContent=(profile.display_name || 'عضو گروه') + (groupAdminSelection.has(profile.id) ? ' · مدیر' : '');
+    label.append(checkbox,name);
+    list.append(label);
+  });
+}
+
+function openGroupAdminManager(){
+  if(!activeGroup || activeGroup.created_by !== currentUser.id){
+    status('فقط سازنده گروه می‌تواند مدیران را تعیین کند.');
+    return;
+  }
+  groupAdminSelection=new Set(activeGroup.admin_ids || []);
+  renderGroupAdminChoices();
+  $('groupAdminOverlay').classList.remove('hidden');
+}
+
+function closeGroupAdminManager(){
+  $('groupAdminOverlay').classList.add('hidden');
+  groupAdminSelection=new Set();
+}
+
+async function saveGroupAdmins(){
+  if(!activeGroup || activeGroup.created_by !== currentUser.id) return;
+  const groupId=activeGroup.id;
+  const adminIds=[...groupAdminSelection].filter(id=>(activeGroup.member_ids || []).includes(id) && id !== activeGroup.created_by);
+  $('saveGroupAdmins').disabled=true;
+  const {data,error}=await db.from('groups')
+    .update({admin_ids:adminIds})
+    .eq('id',groupId)
+    .eq('created_by',currentUser.id)
+    .select('id,name,created_by,member_ids,admin_ids,created_at')
+    .maybeSingle();
+  $('saveGroupAdmins').disabled=false;
+  if(error || !data){
+    status('ذخیره مدیران انجام نشد: '+(error?.message || 'اجازه تغییر ندارید.'));
+    return;
+  }
+  activeGroup=data;
+  closeGroupAdminManager();
+  $('manageGroupAdmins').classList.toggle('hidden',activeGroup.created_by !== currentUser.id);
+  await loadGroups();
+  status('فهرست مدیران گروه ذخیره شد.');
+}
+
 async function createGroup(){
   const name = $('groupNameInput').value.trim();
   if(name.length < 2 || name.length > 60){
@@ -696,7 +777,7 @@ async function createGroup(){
       name,
       created_by:currentUser.id,
       member_ids:memberIds
-    }).select('id,name,created_by,member_ids,created_at').single();
+    }).select('id,name,created_by,member_ids,admin_ids,created_at').single();
     if(error) throw error;
     closeGroupCreator();
     await loadGroups();
@@ -712,12 +793,17 @@ async function createGroup(){
 async function loadGroups(){
   if(!currentUser) return;
   const {data,error} = await db.from('groups')
-    .select('id,name,created_by,member_ids,created_at')
+    .select('id,name,created_by,member_ids,admin_ids,created_at')
     .contains('member_ids',[currentUser.id])
     .order('created_at',{ascending:false});
   if(error){
     status('خطا در دریافت گروه‌ها: '+error.message);
     return;
+  }
+  if(activeGroup){
+    const refreshedGroup = (data || []).find(group=>group.id === activeGroup.id);
+    if(refreshedGroup) activeGroup = refreshedGroup;
+    $('manageGroupAdmins').classList.toggle('hidden',activeGroup.created_by !== currentUser.id);
   }
   const list = $('groupsList');
   list.replaceChildren();
@@ -753,6 +839,7 @@ function openGroup(group){
   cancelEdit();
   activePeer = null;
   activeGroup = group;
+  $('manageGroupAdmins').classList.toggle('hidden',group.created_by !== currentUser.id);
   $('callActions').classList.add('hidden');
   $('chatTitle').textContent = group.name || 'گروه';
   $('conversation').classList.add('hidden');
@@ -1242,7 +1329,7 @@ function showMessageMenu(message,x,y){
   selectedMessage = message;
   const isGroupMessage = !!message.is_group;
   const canDeleteForEveryone = isGroupMessage
-    ? (message.sender_id === currentUser.id || activeGroup?.created_by === currentUser.id)
+    ? (message.sender_id === currentUser.id || activeGroup?.created_by === currentUser.id || (activeGroup?.admin_ids || []).includes(currentUser.id))
     : message.sender_id === currentUser.id;
   $('deleteForEveryone').classList.toggle('hidden',!canDeleteForEveryone || !!message.is_deleted);
   const isPlainOwnText = message.sender_id === currentUser.id &&
@@ -1294,7 +1381,7 @@ async function deleteMessageForEveryone(){
   if(!selectedMessage) return;
   const message = {...selectedMessage};
   const canDelete = message.is_group
-    ? (message.sender_id === currentUser.id || activeGroup?.created_by === currentUser.id)
+    ? (message.sender_id === currentUser.id || activeGroup?.created_by === currentUser.id || (activeGroup?.admin_ids || []).includes(currentUser.id))
     : message.sender_id === currentUser.id;
   if(!canDelete){
     status('فقط فرستنده یا مدیر گروه می‌تواند پیام را برای همه حذف کند.');
@@ -2461,6 +2548,12 @@ document.addEventListener('keydown',e=>{
 
 $('saveProfile').onclick = saveProfile;
 $('createGroupButton').onclick = openGroupCreator;
+$('manageGroupAdmins').onclick = openGroupAdminManager;
+$('saveGroupAdmins').onclick = saveGroupAdmins;
+$('cancelGroupAdmins').onclick = closeGroupAdminManager;
+$('groupAdminOverlay').addEventListener('click',e=>{
+  if(e.target === $('groupAdminOverlay')) closeGroupAdminManager();
+});
 $('saveGroupButton').onclick = createGroup;
 $('cancelGroupCreate').onclick = closeGroupCreator;
 $('groupMemberSearch').oninput = renderGroupMemberChoices;
