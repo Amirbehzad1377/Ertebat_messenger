@@ -537,33 +537,19 @@ async function loadRecentChats(){
   if(!currentUser) return;
 
   try{
-    const pageSize = 500;
-    const allMessages = [];
-    let offset = 0;
+    const {data:recentMessages,error} = await db
+      .from('Messages')
+      .select('id,sender_id,receiver_id,content,created_at')
+      .or(
+        `sender_id.eq.${currentUser.id},receiver_id.eq.${currentUser.id}`
+      )
+      .order('created_at',{ascending:false})
+      .limit(500);
 
-    while(true){
-      const {data,error} = await db
-        .from('Messages')
-        .select('id,sender_id,receiver_id,content,created_at')
-        .or(
-          `sender_id.eq.${currentUser.id},receiver_id.eq.${currentUser.id}`
-        )
-        .order('created_at',{ascending:false})
-        .range(offset,offset + pageSize - 1);
+    if(error) throw error;
 
-      if(error) throw error;
-
-      const page = data || [];
-
-      if(offset === 0){
-        await saveReceipts(page,'delivered');
-      }
-
-      allMessages.push(...page);
-
-      if(page.length < pageSize) break;
-      offset += pageSize;
-    }
+    const allMessages = recentMessages || [];
+    await saveReceipts(allMessages,'delivered');
 
     const deletedIds = await getDeletedIds();
     const latest = new Map();
@@ -1160,6 +1146,8 @@ async function handleOutgoingInvitationUpdate(invite){
   }
 }
 async function joinCallSignalChannel(){
+  // Ensure the current user's JWT is attached before joining the private channel.
+  await db.realtime.setAuth();
   const topic = callTopic(activeCall.peerId,currentUser.id);
   callSignalChannel = db.channel(topic,{
     config:{private:true,broadcast:{ack:true}}
@@ -1234,9 +1222,10 @@ async function startOutgoingCall(type){
       role:'caller',peerId:activePeer.id,peerName:activePeer.display_name || 'کاربر ارتباط',
       type,invitationId:null,offerStarted:false,localStream:null,pc:null
     };
-    showCallOverlay('تماس با ' + activeCall.peerName,'در حال آماده‌سازی میکروفون و دوربین...');
+    showCallOverlay('تماس با ' + activeCall.peerName,'در حال درخواست دسترسی میکروفون و دوربین...');
     setCallControls({hangup:true,mute:true,camera:type === 'video'});
     await prepareCallMedia(type);
+    setCallStatus('دسترسی رسانه آماده شد؛ در حال اتصال امن تماس...');
     createCallPeerConnection();
     await joinCallSignalChannel();
     const {data,error} = await db.from('call_invitations').insert({
@@ -1259,11 +1248,13 @@ async function acceptIncomingCall(){
     type:invite.call_type,invitationId:invite.id,offerStarted:false,localStream:null,pc:null
   };
   try{
-    showCallOverlay('تماس با ' + activeCall.peerName,'برای برقراری تماس آماده می‌شویم...');
+    showCallOverlay('تماس با ' + activeCall.peerName,'در حال درخواست دسترسی میکروفون و دوربین...');
     setCallControls({hangup:true,mute:true,camera:activeCall.type === 'video'});
     await prepareCallMedia(activeCall.type);
+    setCallStatus('دسترسی رسانه آماده شد؛ در حال اتصال امن تماس...');
     createCallPeerConnection();
     await joinCallSignalChannel();
+    setCallStatus('کانال امن آماده شد؛ در حال پذیرفتن تماس...');
     const {error} = await db.from('call_invitations')
       .update({status:'accepted'}).eq('id',invite.id);
     if(error) throw error;
