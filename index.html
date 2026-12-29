@@ -282,7 +282,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
   <button id="sendAudioRecording" class="audio-send" type="button">توقف و ارسال</button>
   <button id="cancelAudioRecording" class="audio-cancel" type="button">لغو</button>
 </div>
-<input id="chatAny" type="file" accept="image/*,video/*,*/*">
+<input id="chatAny" type="file" accept="image/*,video/*,*/*" multiple>
 </div>
 </div>
 
@@ -2676,84 +2676,108 @@ async function sendChatImage(){
 }
 
 async function sendChatMedia(){
-  const file = $('chatAny').files[0];
-  if(!file) return;
-  if(!activePeer && !activeGroup){
+  const files = Array.from($('chatAny').files || []);
+  if(!files.length) return;
+  const targetGroup = activeGroup;
+  const targetPeer = activePeer;
+  if(!targetPeer && !targetGroup){
     status('ابتدا یک مخاطب یا گروه انتخاب کنید.');
     $('chatAny').value = '';
     return;
   }
 
-  const isImage = file.type.startsWith('image/');
-  const isVideo = file.type.startsWith('video/');
-  const isAllowedImage = ['image/jpeg','image/png','image/webp'].includes(file.type);
-  if(isImage && !isAllowedImage){
-    status('فقط عکس JPG، PNG یا WEBP مجاز است.');
-    $('chatAny').value = '';
-    return;
-  }
-  if(file.size > (isImage ? 5 : 20) * 1024 * 1024){
-    status(isImage ? 'حجم عکس باید کمتر از ۵ مگابایت باشد.' : 'حجم فیلم یا فایل باید کمتر از ۲۰ مگابایت باشد.');
+  if(files.length > 1 && files.some(file=>!file.type.startsWith('image/'))){
+    status('برای ارسال چندگانه، فقط چند عکس را هم‌زمان انتخاب کنید. فیلم و فایل را جداگانه بفرستید.');
     $('chatAny').value = '';
     return;
   }
 
-  const kind = isImage ? 'عکس' : isVideo ? 'فیلم' : 'فایل';
-  status('در حال بارگذاری ' + kind + '...');
-  const bucket = isImage ? 'chat-images' : 'chat-files';
-  const originalExt = (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g,'');
-  const fallbackExt = isImage ? 'jpg' : isVideo ? 'mp4' : 'bin';
-  const ext = originalExt || fallbackExt;
-  const path = currentUser.id + '/' + Date.now() + '-' +
-    Math.random().toString(36).slice(2) + '.' + ext;
+  const prepared = [];
+  for(const file of files){
+    const isImage = file.type.startsWith('image/');
+    const isVideo = file.type.startsWith('video/');
+    const isAllowedImage = ['image/jpeg','image/png','image/webp'].includes(file.type);
+    if(isImage && !isAllowedImage){
+      status('فقط عکس JPG، PNG یا WEBP مجاز است.');
+      $('chatAny').value = '';
+      return;
+    }
+    if(file.size > (isImage ? 5 : 20) * 1024 * 1024){
+      status(isImage ? 'حجم هر عکس باید کمتر از ۵ مگابایت باشد.' : 'حجم فیلم یا فایل باید کمتر از ۲۰ مگابایت باشد.');
+      $('chatAny').value = '';
+      return;
+    }
+    prepared.push({file,isImage,isVideo});
+  }
 
-  const {error:uploadError} = await db.storage
-    .from(bucket)
-    .upload(path,file,{contentType:file.type || 'application/octet-stream',upsert:false});
+  let sent = 0;
+  try{
+    for(let index=0;index<prepared.length;index++){
+      const {file,isImage,isVideo}=prepared[index];
+      const kind = isImage ? 'عکس' : isVideo ? 'فیلم' : 'فایل';
+      status(files.length > 1
+        ? 'در حال ارسال عکس '+(index+1)+' از '+files.length+'...'
+        : 'در حال بارگذاری '+kind+'...');
+      const bucket = isImage ? 'chat-images' : 'chat-files';
+      const originalExt = (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g,'');
+      const fallbackExt = isImage ? 'jpg' : isVideo ? 'mp4' : 'bin';
+      const ext = originalExt || fallbackExt;
+      const path = currentUser.id + '/' + Date.now() + '-' +
+        Math.random().toString(36).slice(2) + '.' + ext;
 
-  if(uploadError){
-    status('خطا در بارگذاری: '+uploadError.message);
+      const {error:uploadError} = await db.storage
+        .from(bucket)
+        .upload(path,file,{contentType:file.type || 'application/octet-stream',upsert:false});
+      if(uploadError) throw new Error('بارگذاری '+file.name+' ناموفق بود: '+uploadError.message);
+
+      let content;
+      if(isImage){
+        content = 'IMAGE:STORAGE:' + bucket + '/' + path;
+      }else if(isVideo){
+        content = 'VIDEO:STORAGE:' + bucket + '/' + path;
+      }else{
+        content = 'FILE:' + JSON.stringify({name:file.name,path:'STORAGE:' + bucket + '/' + path});
+      }
+
+      let sendError;
+      if(targetGroup){
+        const result = await db.from('group_messages').insert({
+          group_id:targetGroup.id,
+          sender_id:currentUser.id,
+          content
+        });
+        sendError = result.error;
+      }else{
+        const result = await db.from('Messages').insert({
+          sender_id:currentUser.id,
+          receiver_id:targetPeer.id,
+          content
+        });
+        sendError = result.error;
+      }
+      if(sendError){
+        await db.storage.from(bucket).remove([path]);
+        throw new Error('ارسال '+file.name+' ناموفق بود: '+sendError.message);
+      }
+      sent++;
+    }
     $('chatAny').value = '';
-    return;
-  }
-
-  let content;
-  if(isImage){
-    content = 'IMAGE:STORAGE:' + bucket + '/' + path;
-  }else if(isVideo){
-    content = 'VIDEO:STORAGE:' + bucket + '/' + path;
-  }else{
-    content = 'FILE:' + JSON.stringify({name:file.name,path:'STORAGE:' + bucket + '/' + path});
-  }
-
-  let error;
-  if(activeGroup){
-    const result = await db.from('group_messages').insert({
-      group_id:activeGroup.id,
-      sender_id:currentUser.id,
-      content
-    });
-    error = result.error;
-  }else{
-    const result = await db.from('Messages').insert({
-      sender_id:currentUser.id,
-      receiver_id:activePeer.id,
-      content
-    });
-    error = result.error;
-  }
-
-  $('chatAny').value = '';
-  if(error){
-    status(kind + ' بارگذاری شد اما ارسال پیام ناموفق بود: '+error.message);
-    return;
-  }
-
-  status(kind + ' ارسال شد.');
-  if(activeGroup) await loadGroupMessages();
-  else{
-    await loadMessages();
-    await loadRecentChats();
+    status(files.length > 1 ? sent+' عکس با موفقیت ارسال شد.' : (prepared[0].isImage ? 'عکس ارسال شد.' : prepared[0].isVideo ? 'فیلم ارسال شد.' : 'فایل ارسال شد.'));
+    if(targetGroup){
+      if(activeGroup?.id === targetGroup.id) await loadGroupMessages();
+    }else{
+      if(activePeer?.id === targetPeer.id) await loadMessages();
+      await loadRecentChats();
+    }
+  }catch(error){
+    $('chatAny').value = '';
+    status((sent ? sent+' مورد ارسال شد؛ ' : '')+error.message);
+    if(targetGroup){
+      if(activeGroup?.id === targetGroup.id) await loadGroupMessages();
+    }else{
+      if(activePeer?.id === targetPeer.id) await loadMessages();
+      await loadRecentChats();
+    }
   }
 }
 
