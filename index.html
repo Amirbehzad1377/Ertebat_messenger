@@ -234,6 +234,91 @@ body>header p{font-size:11px}
  .app-topbar{padding:8px 2px}
 }
 
+
+/* Chat header and composer layout refinement */
+#chatView .topline{
+  display:flex;
+  align-items:center;
+  flex-wrap:nowrap;
+  gap:8px;
+  min-width:0;
+}
+#chatView #chatTitle{
+  flex:1 1 auto;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#chatView #manageGroupAdmins{
+  flex:0 0 auto;
+  width:auto;
+  max-width:110px;
+  padding:8px;
+  font-size:11px;
+}
+#chatView .call-actions{
+  display:flex;
+  flex:0 0 auto;
+  align-items:center;
+  gap:6px;
+  margin:0;
+}
+#chatView .call-actions button{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 40px;
+  width:40px;
+  min-width:40px;
+  height:40px;
+  padding:8px;
+  margin:0;
+  border:1px solid #536474;
+  border-radius:12px;
+}
+#chatView .call-actions button span,
+#chatView #recordAudioButton span{
+  display:none;
+}
+#chatView .call-actions button svg,
+#chatView #recordAudioButton svg{
+  width:21px;
+  height:21px;
+  flex:0 0 auto;
+}
+#chatView #back{
+  flex:0 0 auto;
+  width:auto;
+  min-width:64px;
+  margin:0;
+  padding:9px 10px;
+  font-size:12px;
+}
+#chatView .composer{
+  display:flex;
+  direction:rtl;
+  align-items:center;
+  gap:7px;
+  width:100%;
+  min-width:0;
+}
+#chatView .composer #attachButton{order:1;flex:0 0 42px}
+#chatView .composer #message{order:2;flex:1 1 0;width:0;min-width:0}
+#chatView .composer #recordAudioButton{order:3;flex:0 0 42px;width:42px;min-width:42px;height:44px;padding:8px;margin:0}
+#chatView .composer #send{order:4;flex:0 0 48px;width:48px;min-width:48px;height:44px;padding:6px;margin:0;font-size:12px}
+#chatView .composer button{border-radius:11px}
+@media(max-width:380px){
+  #chatView .topline{gap:5px}
+  #chatView .call-actions{gap:4px}
+  #chatView .call-actions button{flex-basis:36px;width:36px;min-width:36px;height:36px;padding:6px}
+  #chatView #back{min-width:55px;padding:8px 7px}
+  #chatView .composer{gap:5px}
+  #chatView .composer #attachButton,
+  #chatView .composer #recordAudioButton{flex-basis:38px;width:38px;min-width:38px}
+  #chatView .composer #send{flex-basis:44px;width:44px;min-width:44px}
+}
+
 </style>
 </head>
 <body>
