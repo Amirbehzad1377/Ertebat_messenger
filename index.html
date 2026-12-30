@@ -129,6 +129,11 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .call-card{width:min(100%,520px);background:#1c2935;border:1px solid #d6ad50;border-radius:20px;padding:16px;text-align:center}
 .call-card h3{margin:4px 0 8px}
 .call-status{color:#e5bd63;font-size:13px;min-height:24px;margin:8px 0}
+.call-audio-profile{display:none;width:clamp(150px,48vw,230px);height:clamp(150px,48vw,230px);margin:18px auto;border-radius:50%;object-fit:cover;border:4px solid #d6ad50;box-shadow:0 0 28px #1688d866}
+.call-card.audio-call .call-audio-profile{display:block}
+.call-card.audio-call h3,.call-card.audio-call .call-status{display:none}
+.image-viewer-download{position:absolute;right:18px;bottom:18px;z-index:2;width:48px;height:48px;min-height:48px;padding:0;border-radius:50%;background:#d6ad50;color:#102033;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 18px #0008}
+.image-viewer-download svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .call-videos{position:relative;width:100%;height:min(62vh,440px);min-height:220px;overflow:hidden;border-radius:14px;background:#080d12}
 .call-videos video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#080d12;border-radius:12px;cursor:pointer;transition:width .18s ease,height .18s ease,top .18s ease,right .18s ease,bottom .18s ease,left .18s ease}
 .call-videos video.call-video-small{inset:auto 12px 12px auto;width:30%;height:28%;z-index:3;border:2px solid #d6ad50;box-shadow:0 4px 18px #0009}
@@ -138,6 +143,13 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .call-controls .accept-call{background:#21865a;color:#fff}
 .call-controls .reject-call,.call-controls .hangup-call{background:#963e3e;color:#fff}
 .call-controls .muted-control{background:#405263;color:#fff}
+.profile-edit-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+#profilePanel .profile-edit-tile{min-height:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;margin:0;padding:12px 8px;border:1px solid #31536a;background:#203d52;color:#f0d28e;font-size:12px}
+.profile-edit-tile svg,.profile-logout svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#profilePanel .profile-name-input{width:100%;margin:8px 0}
+#profilePanel #saveProfile{width:100%;margin:4px 0 10px}
+#profilePanel .profile-logout{width:100%;display:flex;align-items:center;justify-content:center;gap:9px;margin-top:16px;background:#203d52;color:#f2d6d6}
+#profilePanel .profile-logout svg{width:20px;height:20px}
 @media(max-width:420px){.call-videos{height:min(58vh,380px);min-height:200px}.call-videos video.call-video-small{width:34%;height:25%}.call-actions button{width:38px;height:38px}}
 
 
@@ -400,7 +412,7 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 </header>
 
 <main>
-<p id="status">برای شروع وارد حساب شوید یا ثبت‌نام کنید.</p>
+<p id="status" class="hidden" aria-live="polite"></p>
 
 <section id="auth" class="panel">
 <h2>ورود به ارتباط</h2>
@@ -444,18 +456,21 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 </div>
 
 <div class="panel" id="profilePanel">
-<div class="topline">
-<div><strong>تنظیمات پروفایل</strong></div>
-<div class="profile-actions">
-<button id="logout" class="secondary">خروج</button>
+<div class="topline"><div><strong>تنظیمات پروفایل</strong></div></div>
+<div class="profile-edit-actions">
+<button id="editProfileName" class="profile-edit-tile secondary" type="button">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg><span>ویرایش نام کاربری</span>
+</button>
+<button id="choosePhoto" class="profile-edit-tile secondary" type="button">
+<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg><span>ویرایش عکس پروفایل</span>
+</button>
 </div>
-</div>
-
-<input id="nameInput" placeholder="نام نمایشی شما">
-<input id="photo" type="file" accept="image/*">
-<button id="choosePhoto" class="secondary">انتخاب عکس پروفایل</button>
-<button id="saveProfile">ذخیره پروفایل</button>
-
+<input id="nameInput" class="profile-name-input hidden" placeholder="نام کاربری جدید" aria-label="نام کاربری جدید">
+<input id="photo" type="file" accept="image/*" class="hidden">
+<button id="saveProfile" class="hidden" type="button">ذخیره تغییرات</button>
+<button id="logout" class="secondary profile-logout" type="button">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 3v18"/></svg><span>خروج از حساب کاربری</span>
+</button>
 </div>
 
 <div class="panel" id="aboutPanel">
@@ -616,12 +631,16 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 <div id="imageViewer" class="image-viewer hidden" role="dialog" aria-modal="true" aria-label="نمایش بزرگ عکس">
   <button id="closeImageViewer" class="image-viewer-close" type="button" aria-label="بستن">×</button>
   <img id="imageViewerPhoto" alt="نمایش بزرگ عکس">
+  <button id="downloadImageViewer" class="image-viewer-download" type="button" aria-label="دانلود عکس" title="ذخیره عکس در گالری">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3"/></svg>
+  </button>
 </div>
 
 <div id="callOverlay" class="call-overlay hidden" role="dialog" aria-modal="true" aria-label="تماس">
-  <div class="call-card">
+  <div id="callCard" class="call-card">
     <h3 id="callTitle">تماس ارتباط</h3>
     <div id="callStatus" class="call-status">در حال آماده‌سازی تماس...</div>
+    <img id="audioCallAvatar" class="call-audio-profile" alt="عکس پروفایل مخاطب">
     <div id="callVideos" class="call-videos">
       <video id="remoteCallVideo" autoplay playsinline role="button" tabindex="0" aria-label="تصویر مخاطب؛ برای بزرگ‌کردن لمس کنید" title="برای بزرگ‌کردن لمس کنید"></video>
       <video id="localCallVideo" autoplay playsinline muted role="button" tabindex="0" aria-label="تصویر شما؛ برای بزرگ‌کردن لمس کنید" title="برای بزرگ‌کردن لمس کنید" class="call-video-small"></video>
@@ -718,6 +737,7 @@ const defaultAvatar =
 
 function status(message){
   $('status').textContent = message;
+  $('status').classList.remove('hidden');
 }
 
 function schedulePrivateRefresh(){
@@ -822,6 +842,10 @@ function setupAppNavigation(){
   const profileShortcut=$('profileShortcut');
   if(profileShortcut && !profileShortcut.dataset.bound){
     profileShortcut.dataset.bound='1';
+    $('myAvatar').addEventListener('click',event=>{
+      event.stopPropagation();
+      if($('myAvatar').src) openImageViewer($('myAvatar').src);
+    });
     const openProfile=()=>nav?.querySelector('[data-tab-target="settings"]')?.click();
     profileShortcut.addEventListener('click',openProfile);
     profileShortcut.addEventListener('keydown',event=>{
@@ -956,6 +980,8 @@ async function loadProfile(){
 
   $('myName').textContent = name;
   $('nameInput').value = name;
+  $('nameInput').classList.add('hidden');
+  $('saveProfile').classList.add('hidden');
   $('myAvatar').src = avatar;
 }
 
@@ -1532,13 +1558,6 @@ async function loadGroupMessages(){
         img.loading = 'lazy';
         img.addEventListener('click',()=>openImageViewer(img.src));
         body.append(img);
-        const saveButton = document.createElement('button');
-        saveButton.type = 'button';
-        saveButton.className = 'save-image-button';
-        saveButton.textContent = '⬇ ذخیره عکس در گالری';
-        saveButton.style.cssText = 'display:block;margin:7px 0;padding:7px 12px;border:0;border-radius:8px;background:#d6ad55;color:#172033;font-weight:600;cursor:pointer;';
-        saveButton.addEventListener('click',()=>saveReceivedImage(img.src,saveButton));
-        body.append(saveButton);
       }catch(error){ body.textContent = 'خطا در دریافت عکس'; }
     }else if(messageContent.startsWith('AUDIO:')){
       try{
@@ -2321,13 +2340,20 @@ async function warmPrivateMediaUrls(messages){
   await Promise.all([...paths].map(path=>createPrivateMediaUrl(path).catch(()=>null)));
 }
 
+let activeViewerImageUrl = null;
 function openImageViewer(src){
+  activeViewerImageUrl = src;
   $('imageViewerPhoto').src = src;
   $('imageViewer').classList.remove('hidden');
 }
 function closeImageViewer(){
   $('imageViewer').classList.add('hidden');
   $('imageViewerPhoto').removeAttribute('src');
+  activeViewerImageUrl = null;
+}
+async function downloadViewerImage(){
+  if(!activeViewerImageUrl) return;
+  await saveReceivedImage(activeViewerImageUrl,$('downloadImageViewer'));
 }
 
 async function saveReceivedImage(imageUrl,button){
@@ -2478,13 +2504,6 @@ async function loadMessages(){
         img.loading = 'lazy';
         img.addEventListener('click',()=>openImageViewer(img.src));
         content.append(img);
-        const saveButton = document.createElement('button');
-        saveButton.type = 'button';
-        saveButton.className = 'save-image-button';
-        saveButton.textContent = '⬇ ذخیره عکس در گالری';
-        saveButton.style.cssText = 'display:block;margin:7px 0;padding:7px 12px;border:0;border-radius:8px;background:#d6ad55;color:#172033;font-weight:600;cursor:pointer;';
-        saveButton.addEventListener('click',()=>saveReceivedImage(img.src,saveButton));
-        content.append(saveButton);
       }catch(error){ content.textContent = 'خطا در دریافت عکس'; }
     }else if(messageContent.startsWith('AUDIO:')){
       try{
@@ -2533,9 +2552,8 @@ async function loadMessages(){
     if(item.sender_id === myId){
       const receiptStatus = receiptMap.get(String(item.id));
       const ticks = document.createElement('span');
-      ticks.textContent = receiptStatus ? '  ✓✓' : '  ✓';
-      ticks.style.color = receiptStatus === 'read' ? '#65c7ff' : '#eeeeee';
-      ticks.style.fontWeight = 'bold';
+      ticks.textContent = receiptStatus ? '✓✓' : '✓';
+      ticks.style.cssText = 'display:inline-flex;direction:ltr;align-items:center;margin-right:8px;color:'+(receiptStatus === 'read' ? '#65c7ff' : '#eeeeee')+';font-weight:bold;';
       time.append(ticks);
     }
 
@@ -2738,6 +2756,8 @@ function toggleCallVideoLayout(){
 function showCallOverlay(title,statusText){
   $('callTitle').textContent = title;
   setCallStatus(statusText);
+  $('callCard').classList.toggle('audio-call',activeCall?.type === 'audio' || incomingCall?.call_type === 'audio');
+  $('audioCallAvatar').src = activeCall?.peerAvatar || incomingCall?.caller?.avatar_url || defaultAvatar;
   $('callOverlay').classList.remove('hidden');
 }
 function setCallControls({accept=false,reject=false,hangup=false,mute=false,camera=false}={}){
@@ -2871,6 +2891,7 @@ async function startOutgoingCall(type){
   try{
     activeCall = {
       role:'caller',peerId:activePeer.id,peerName:activePeer.display_name || 'کاربر ارتباط',
+      peerAvatar:activePeer.avatar_url || defaultAvatar,
       type,invitationId:null,offerStarted:false,localStream:null,pc:null
     };
     showCallOverlay('تماس با ' + activeCall.peerName,'در حال درخواست دسترسی میکروفون و دوربین...');
@@ -2896,6 +2917,7 @@ async function acceptIncomingCall(){
   incomingCall = null;
   activeCall = {
     role:'callee',peerId:invite.caller_id,peerName:invite.caller?.display_name || 'کاربر ارتباط',
+    peerAvatar:invite.caller?.avatar_url || defaultAvatar,
     type:invite.call_type,invitationId:invite.id,offerStarted:false,localStream:null,pc:null
   };
   try{
@@ -3481,6 +3503,12 @@ $('updatePassword').onclick = async()=>{
 };
 
 $('closeImageViewer').onclick = closeImageViewer;
+$('downloadImageViewer').onclick = downloadViewerImage;
+$('editProfileName').onclick = ()=>{
+  $('nameInput').classList.toggle('hidden');
+  $('saveProfile').classList.remove('hidden');
+  if(!$('nameInput').classList.contains('hidden')) $('nameInput').focus();
+};
 $('imageViewer').addEventListener('click',e=>{
   if(e.target === $('imageViewer')) closeImageViewer();
 });
