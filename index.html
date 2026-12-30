@@ -770,6 +770,7 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
       <button id="acceptCallButton" class="accept-call hidden" type="button">پاسخ به تماس</button>
       <button id="rejectCallButton" class="reject-call hidden" type="button">رد تماس</button>
       <button id="muteCallButton" class="muted-control hidden" type="button">قطع میکروفون</button>
+      <button id="speakerCallButton" class="muted-control hidden" type="button" aria-label="بلندگو" title="بلندگو"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
       <button id="cameraCallButton" class="muted-control hidden" type="button">خاموش‌کردن دوربین</button>
       <button id="flipCameraCallButton" class="muted-control hidden" type="button" title="تعویض دوربین جلو و عقب" aria-label="تعویض دوربین جلو و عقب">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3l-2-2H9L7 7H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/><circle cx="12" cy="13" r="3"/><path d="M4 3 2 5l2 2M20 21l2-2-2-2"/></svg>
@@ -2993,11 +2994,12 @@ function showCallOverlay(title,statusText){
   $('audioCallAvatar').src = activeCall?.peerAvatar || incomingCall?.caller?.avatar_url || defaultAvatar;
   $('callOverlay').classList.remove('hidden');
 }
-function setCallControls({accept=false,reject=false,hangup=false,mute=false,camera=false}={}){
+function setCallControls({accept=false,reject=false,hangup=false,mute=false,speaker=false,camera=false}={}){
   $('acceptCallButton').classList.toggle('hidden',!accept);
   $('rejectCallButton').classList.toggle('hidden',!reject);
   $('hangupCallButton').classList.toggle('hidden',!hangup);
   $('muteCallButton').classList.toggle('hidden',!mute);
+  $('speakerCallButton').classList.toggle('hidden',!speaker);
   $('cameraCallButton').classList.toggle('hidden',!camera);
   $('flipCameraCallButton').classList.toggle('hidden',!camera);
 }
@@ -3132,7 +3134,8 @@ async function startOutgoingCall(type){
       type,invitationId:null,offerStarted:false,localStream:null,pc:null
     };
     showCallOverlay('تماس با ' + activeCall.peerName,'در حال درخواست دسترسی میکروفون و دوربین...');
-    setCallControls({hangup:true,mute:true,camera:type === 'video'});
+    setCallControls({hangup:true,mute:true,speaker:true,camera:type === 'video'});
+    startCallRingtone();
     await prepareCallMedia(type);
     setCallStatus('دسترسی رسانه آماده شد؛ در حال اتصال امن تماس...');
     createCallPeerConnection();
@@ -3143,7 +3146,6 @@ async function startOutgoingCall(type){
     if(error) throw error;
     activeCall.invitationId = data.id;
     setCallStatus('در حال تماس با ' + activeCall.peerName + '...');
-    startCallRingtone();
   }catch(error){
     status('شروع تماس ناموفق بود: '+error.message);
     await finishCall(false);
@@ -3161,7 +3163,7 @@ async function acceptIncomingCall(){
   };
   try{
     showCallOverlay('تماس با ' + activeCall.peerName,'در حال درخواست دسترسی میکروفون و دوربین...');
-    setCallControls({hangup:true,mute:true,camera:activeCall.type === 'video'});
+    setCallControls({hangup:true,mute:true,speaker:true,camera:activeCall.type === 'video'});
     await prepareCallMedia(activeCall.type);
     setCallStatus('دسترسی رسانه آماده شد؛ در حال اتصال امن تماس...');
     createCallPeerConnection();
@@ -3266,6 +3268,16 @@ async function toggleCallMicrophone(){
   track.enabled = !track.enabled;
   $('muteCallButton').textContent = track.enabled ? 'قطع میکروفون' : 'فعال‌کردن میکروفون';
 }
+function toggleCallSpeaker(){
+  const remoteVideo = $('remoteCallVideo');
+  if(!remoteVideo) return;
+  remoteVideo.muted = !remoteVideo.muted;
+  remoteVideo.volume = remoteVideo.muted ? 0 : 1;
+  $('speakerCallButton').classList.toggle('muted-control',remoteVideo.muted);
+  $('speakerCallButton').textContent = remoteVideo.muted ? 'فعال‌کردن بلندگو' : 'بلندگو فعال است';
+  $('speakerCallButton').setAttribute('aria-label',remoteVideo.muted ? 'فعال‌کردن بلندگو' : 'بلندگو فعال است');
+  if(!remoteVideo.muted) remoteVideo.play().catch(()=>{});
+}
 async function toggleCallCamera(){
   const track = activeCall?.localStream?.getVideoTracks()[0];
   if(!track) return;
@@ -3301,6 +3313,7 @@ function bindCallButtons(){
   $('rejectCallButton').onclick = rejectIncomingCall;
   $('hangupCallButton').onclick = ()=>finishCall(true);
   $('muteCallButton').onclick = toggleCallMicrophone;
+  $('speakerCallButton').onclick = toggleCallSpeaker;
   $('cameraCallButton').onclick = toggleCallCamera;
   $('flipCameraCallButton').onclick = toggleCallCameraFacing;
   $('remoteCallVideo').onclick = toggleCallVideoLayout;
