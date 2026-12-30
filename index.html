@@ -2916,6 +2916,58 @@ function listenMessages(){
 }
 
 
+let callRingInterval = null;
+let callRingContext = null;
+let callRingOscillators = [];
+function stopCallRingtone(){
+  if(callRingInterval){ clearInterval(callRingInterval); callRingInterval=null; }
+  callRingOscillators.forEach(oscillator=>{
+    try{ oscillator.stop(); }catch(e){}
+  });
+  callRingOscillators = [];
+  if(callRingContext){
+    const context = callRingContext;
+    callRingContext = null;
+    context.close().catch(()=>{});
+  }
+}
+async function startCallRingtone(){
+  stopCallRingtone();
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if(!AudioContextClass) return;
+  try{
+    callRingContext = new AudioContextClass();
+    await callRingContext.resume();
+    const ringOnce = ()=>{
+      if(!callRingContext || callRingContext.state !== 'running') return;
+      const now = callRingContext.currentTime;
+      const gain = callRingContext.createGain();
+      gain.gain.setValueAtTime(0.0001,now);
+      gain.gain.linearRampToValueAtTime(0.12,now+0.04);
+      gain.gain.setValueAtTime(0.12,now+0.48);
+      gain.gain.exponentialRampToValueAtTime(0.0001,now+0.62);
+      gain.connect(callRingContext.destination);
+      [440,480].forEach(frequency=>{
+        const oscillator = callRingContext.createOscillator();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency;
+        oscillator.connect(gain);
+        oscillator.start(now);
+        oscillator.stop(now+0.64);
+        callRingOscillators.push(oscillator);
+        oscillator.onended = ()=>{
+          callRingOscillators = callRingOscillators.filter(item=>item !== oscillator);
+        };
+      });
+    };
+    ringOnce();
+    callRingInterval = setInterval(ringOnce,1800);
+  }catch(error){
+    console.warn('پخش زنگ تماس ممکن نشد:',error);
+    stopCallRingtone();
+  }
+}
+
 function setCallStatus(message){
   if($('callStatus')) $('callStatus').textContent = message;
 }
@@ -2964,6 +3016,7 @@ async function watchCallInvitations(){
       event:'DELETE',schema:'public',table:'call_invitations'
     },payload=>{
       if(incomingCall && payload.old?.id === incomingCall.id){
+        stopCallRingtone();
         incomingCall = null;
         $('callOverlay').classList.add('hidden');
       }
@@ -2976,6 +3029,7 @@ async function handleIncomingInvitation(invite){
   const {data:caller} = await db.from('profiles')
     .select('id,display_name,avatar_url').eq('id',invite.caller_id).maybeSingle();
   incomingCall = {...invite,caller};
+  startCallRingtone();
   const name = caller?.display_name || 'کاربر ارتباط';
   const typeLabel = invite.call_type === 'video' ? 'تصویری' : 'صوتی';
   setCallVideoMode(invite.call_type);
@@ -2987,6 +3041,8 @@ async function handleIncomingInvitation(invite){
 async function handleOutgoingInvitationUpdate(invite){
   if(!activeCall || activeCall.invitationId !== invite.id || activeCall.role !== 'caller') return;
   if(invite.status === 'accepted'){
+    stopCallRingtone();
+    setCallStatus('مخاطب تماس را پاسخ داد. در حال اتصال...');
     if(!activeCall.offerStarted) await createAndSendOffer();
   }else if(invite.status === 'rejected'){
     setCallStatus('مخاطب تماس را رد کرد.');
@@ -3087,6 +3143,7 @@ async function startOutgoingCall(type){
     if(error) throw error;
     activeCall.invitationId = data.id;
     setCallStatus('در حال تماس با ' + activeCall.peerName + '...');
+    startCallRingtone();
   }catch(error){
     status('شروع تماس ناموفق بود: '+error.message);
     await finishCall(false);
@@ -3094,6 +3151,7 @@ async function startOutgoingCall(type){
 }
 async function acceptIncomingCall(){
   if(!incomingCall || activeCall) return;
+  stopCallRingtone();
   const invite = incomingCall;
   incomingCall = null;
   activeCall = {
@@ -3120,6 +3178,7 @@ async function acceptIncomingCall(){
 }
 async function rejectIncomingCall(){
   if(!incomingCall) return;
+  stopCallRingtone();
   const invite = incomingCall;
   incomingCall = null;
   await db.from('call_invitations').update({status:'rejected'}).eq('id',invite.id);
@@ -3166,6 +3225,7 @@ async function handleCallSignal(signal){
   }
 }
 async function finishCall(notifyPeer=true){
+  stopCallRingtone();
   const call = activeCall;
   if(call?.ending) return;
   if(call) call.ending = true;
