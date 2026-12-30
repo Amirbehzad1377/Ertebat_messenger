@@ -493,6 +493,20 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 #app #profilePanel #logout:before,
 #app #profilePanel #logout:after{content:none!important;display:none!important}
 
+
+/* In-app version update notice */
+.app-update-overlay{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:18px;background:#030a10d9;backdrop-filter:blur(8px)}
+.app-update-overlay.hidden{display:none!important}
+.app-update-card{width:min(100%,430px);padding:22px;background:linear-gradient(155deg,#1b3447,#101f2c);border:1px solid rgba(214,173,80,.72);border-radius:22px;box-shadow:0 18px 55px #000b;text-align:right}
+.app-update-mark{width:54px;height:54px;display:flex;align-items:center;justify-content:center;margin:0 0 14px;border:1px solid #d6ad50;border-radius:17px;background:#203d52;color:#f4d58c;font-size:27px}
+.app-update-card h2{margin:0 0 8px;color:#f4d58c;font-size:20px}
+.app-update-card p{margin:7px 0;color:#d4e1e9;font-size:13px;line-height:1.9}
+.app-update-version{display:inline-block;margin:7px 0;padding:5px 10px;border:1px solid #4b7895;border-radius:20px;background:#18364b;color:#9bdcff;font-size:12px;direction:ltr}
+.app-update-notes{margin:8px 0 16px;padding:0 20px 0 0;color:#e8d8b5;font-size:12px;line-height:2}
+.app-update-actions{display:flex;gap:9px}
+.app-update-actions button{flex:1;margin:0;min-height:46px}
+.app-update-actions .app-update-later{background:#405263;color:#fff}
+
 </style>
 </head>
 <body>
@@ -505,6 +519,21 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 
 <main>
 <p id="status" class="hidden" aria-live="polite"></p>
+
+<div id="appUpdateOverlay" class="app-update-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="appUpdateTitle">
+  <div class="app-update-card">
+    <div class="app-update-mark" aria-hidden="true">↻</div>
+    <h2 id="appUpdateTitle">نسخه جدید ارتباط آماده است</h2>
+    <p>برای استفاده از قابلیت‌ها و بهبودهای تازه، برنامه را بروزرسانی کنید.</p>
+    <span id="appUpdateVersion" class="app-update-version"></span>
+    <ul id="appUpdateNotes" class="app-update-notes"></ul>
+    <div class="app-update-actions">
+      <button id="appUpdateNow" type="button">بروزرسانی برنامه</button>
+      <button id="appUpdateLater" class="app-update-later" type="button">بعداً</button>
+    </div>
+  </div>
+</div>
+
 
 <section id="auth" class="panel">
 <h2>ورود به ارتباط</h2>
@@ -767,6 +796,50 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
+const APP_VERSION = '1.0.1';
+
+function compareAppVersions(first,second){
+  const a = String(first).split('.').map(value=>Number.parseInt(value,10) || 0);
+  const b = String(second).split('.').map(value=>Number.parseInt(value,10) || 0);
+  for(let i=0;i<Math.max(a.length,b.length);i++){
+    const difference = (a[i] || 0) - (b[i] || 0);
+    if(difference !== 0) return difference;
+  }
+  return 0;
+}
+
+async function checkForAppUpdate(){
+  try{
+    const response = await fetch('./version.json?check=' + Date.now(),{cache:'no-store'});
+    if(!response.ok) return;
+    const release = await response.json();
+    if(!release.version || compareAppVersions(release.version,APP_VERSION) <= 0) return;
+
+    let dismissedVersion = '';
+    try{ dismissedVersion = localStorage.getItem('ertebatDismissedUpdate') || ''; }catch(_){}
+    if(dismissedVersion === release.version && !release.force) return;
+
+    $('appUpdateVersion').textContent = 'نسخه ' + release.version;
+    const notes = $('appUpdateNotes');
+    notes.replaceChildren();
+    (Array.isArray(release.notes) ? release.notes : []).forEach(note=>{
+      const item = document.createElement('li');
+      item.textContent = String(note);
+      notes.appendChild(item);
+    });
+    if(!notes.children.length){
+      const item = document.createElement('li');
+      item.textContent = 'بهبود عملکرد و رفع ایرادهای برنامه';
+      notes.appendChild(item);
+    }
+    $('appUpdateOverlay').classList.remove('hidden');
+  }catch(error){
+    console.warn('Version check failed:',error);
+  }
+}
+
+
+
 let currentUser = null;
 let myProfile = null;
 let activePeer = null;
@@ -831,6 +904,19 @@ function status(message){
   $('status').textContent = message;
   $('status').classList.remove('hidden');
 }
+
+$('appUpdateNow').onclick = ()=>{
+  const updateUrl = new URL(window.location.href);
+  updateUrl.searchParams.set('refresh',String(Date.now()));
+  window.location.replace(updateUrl.toString());
+};
+$('appUpdateLater').onclick = ()=>{
+  const version = $('appUpdateVersion').textContent.replace('نسخه ','').trim();
+  try{ localStorage.setItem('ertebatDismissedUpdate',version); }catch(_){}
+  $('appUpdateOverlay').classList.add('hidden');
+};
+
+
 
 function schedulePrivateRefresh(){
   clearTimeout(privateRefreshTimer);
@@ -3800,6 +3886,11 @@ db.auth.onAuthStateChange((event,session)=>{
 });
 
 const recoveryFromUrl = new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery';
+checkForAppUpdate();
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState === 'visible') checkForAppUpdate();
+});
+
 const {data:sessionData} = await db.auth.getSession();
 
 if(recoveryFromUrl && sessionData.session){
