@@ -17,7 +17,7 @@
   ],
   "icons": [
     {
-      "src": "./assets/ertebat-app-icon.webp",
+      "src": "./assets/ertebat-app-icon.webp?v=2",
       "sizes": "256x256",
       "type": "image/webp",
       "purpose": "any maskable"
