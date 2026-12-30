@@ -12,6 +12,11 @@
 <path d="M111 213h290M132 153h248M132 273h248" fill="none" stroke="#bce9ff" stroke-opacity=".58" stroke-width="5"/>
 <ellipse cx="256" cy="213" rx="66" ry="145" fill="none" stroke="#bce9ff" stroke-opacity=".65" stroke-width="6"/>
 <path d="M256 68c-39 39-58 87-58 145s19 106 58 145M256 68c39 39 58 87 58 145s-19 106-58 145" fill="none" stroke="#bce9ff" stroke-opacity=".42" stroke-width="5"/>
+<!-- signature conversation bubble from the supplied Ertebat logo reference -->
+<g filter="url(#shadow)">
+ <path d="M170 44h172c18 0 32 14 32 32v29c0 18-14 32-32 32h-71l-31 28v-28h-70c-18 0-32-14-32-32V76c0-18 14-32 32-32Z" fill="#08264b" stroke="url(#gold)" stroke-width="9"/>
+ <circle cx="218" cy="91" r="10" fill="url(#gold)"/><circle cx="256" cy="91" r="10" fill="url(#gold)"/><circle cx="294" cy="91" r="10" fill="url(#gold)"/>
+</g>
 <!-- three connected people above the handshake -->
 <g fill="url(#gold)" stroke="#8e6424" stroke-width="2">
  <circle cx="204" cy="116" r="13"/><circle cx="256" cy="101" r="15"/><circle cx="308" cy="116" r="13"/>
