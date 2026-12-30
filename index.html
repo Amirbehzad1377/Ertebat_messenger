@@ -899,6 +899,10 @@ let callSignalChannel = null;
 let activeCall = null;
 let incomingCall = null;
 let pendingIceCandidates = [];
+let callAudioContext = null;
+let callAudioSource = null;
+let callAudioGain = null;
+let callSpeakerLow = true;
 
 const defaultAvatar =
 'https://ui-avatars.com/api/?name=Ertebat&background=405263&color=ffffff';
@@ -3113,9 +3117,10 @@ function createCallPeerConnection(){
   pc.ontrack = event=>{
     const stream = event.streams && event.streams[0];
     if(stream){
-       $('remoteCallVideo').srcObject = stream;
-       $('remoteCallVideo').muted = false;
-       $('remoteCallVideo').volume = 0.35;
+       const remoteVideo = $('remoteCallVideo');
+       remoteVideo.srcObject = stream;
+       remoteVideo.muted = false;
+       setupCallAudioControl();
        updateCallSpeakerButton();
      }
     setCallStatus('تماس برقرار است.');
@@ -3284,24 +3289,50 @@ async function toggleCallMicrophone(){
   button.title = label;
   button.classList.toggle('muted-control',!track.enabled);
 }
-function updateCallSpeakerButton(){
+function setupCallAudioControl(){
   const remoteVideo = $('remoteCallVideo');
+  if(!remoteVideo) return false;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if(!AudioContextClass) return false;
+  try{
+    if(!callAudioContext) callAudioContext = new AudioContextClass();
+    if(!callAudioSource){
+      callAudioSource = callAudioContext.createMediaElementSource(remoteVideo);
+      callAudioGain = callAudioContext.createGain();
+      callAudioSource.connect(callAudioGain);
+      callAudioGain.connect(callAudioContext.destination);
+    }
+    callAudioGain.gain.setValueAtTime(callSpeakerLow ? 0.35 : 1,callAudioContext.currentTime);
+    return true;
+  }catch(error){
+    console.warn('کنترل صدای تماس در این مرورگر در دسترس نیست:',error);
+    return false;
+  }
+}
+function updateCallSpeakerButton(){
   const button = $('speakerCallButton');
-  if(!remoteVideo || !button) return;
-  const lowVolume = remoteVideo.volume <= 0.5;
-  button.innerHTML = lowVolume
+  if(!button) return;
+  button.innerHTML = callSpeakerLow
     ? '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9.5a4 4 0 0 1 0 5"/></svg>'
     : '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
-  const label = lowVolume ? 'صدای کم بلندگو' : 'صدای بلند بلندگو';
+  const label = callSpeakerLow ? 'صدای کم بلندگو' : 'صدای بلند بلندگو';
   button.setAttribute('aria-label',label);
   button.title = label;
-  button.classList.toggle('muted-control',lowVolume);
+  button.classList.toggle('muted-control',callSpeakerLow);
 }
 function toggleCallSpeaker(){
   const remoteVideo = $('remoteCallVideo');
   if(!remoteVideo) return;
   remoteVideo.muted = false;
-  remoteVideo.volume = remoteVideo.volume <= 0.5 ? 1 : 0.35;
+  callSpeakerLow = !callSpeakerLow;
+  const controlledByWebAudio = setupCallAudioControl();
+  if(controlledByWebAudio){
+    callAudioContext.resume().catch(()=>{});
+    callAudioGain.gain.setTargetAtTime(callSpeakerLow ? 0.35 : 1,callAudioContext.currentTime,0.04);
+    remoteVideo.volume = 1;
+  }else{
+    remoteVideo.volume = callSpeakerLow ? 0.35 : 1;
+  }
   updateCallSpeakerButton();
   remoteVideo.play().catch(()=>{});
 }
