@@ -3105,13 +3105,14 @@ async function prepareCallMedia(type){
   setCallVideoMode(type);
   return stream;
 }
-function createCallPeerConnection(){
-  const pc = new RTCPeerConnection({
-    iceServers:[
-      {urls:'stun:stun.l.google.com:19302'},
-      {urls:'stun:stun1.l.google.com:19302'}
-    ]
-  });
+async function createCallPeerConnection(){
+  setCallStatus('در حال دریافت تنظیمات امن سرور تماس...');
+  const {data:turnConfig,error:turnError} = await db.functions.invoke('get-turn-servers');
+  if(turnError) throw new Error('دریافت تنظیمات TURN ناموفق بود: '+turnError.message);
+  if(!Array.isArray(turnConfig?.iceServers) || turnConfig.iceServers.length < 2){
+    throw new Error('تنظیمات سرور TURN کامل نیست.');
+  }
+  const pc = new RTCPeerConnection({iceServers:turnConfig.iceServers});
   activeCall.pc = pc;
   activeCall.localStream.getTracks().forEach(track=>pc.addTrack(track,activeCall.localStream));
   pc.ontrack = event=>{
@@ -3154,7 +3155,7 @@ async function startOutgoingCall(type){
     startCallRingtone();
     await prepareCallMedia(type);
     setCallStatus('دسترسی رسانه آماده شد؛ در حال اتصال امن تماس...');
-    createCallPeerConnection();
+    await createCallPeerConnection();
     await joinCallSignalChannel();
     const {data,error} = await db.from('call_invitations').insert({
       caller_id:currentUser.id,receiver_id:activePeer.id,call_type:type
@@ -3182,7 +3183,7 @@ async function acceptIncomingCall(){
     setCallControls({hangup:true,mute:true,speaker:true,camera:activeCall.type === 'video'});
     await prepareCallMedia(activeCall.type);
     setCallStatus('دسترسی رسانه آماده شد؛ در حال اتصال امن تماس...');
-    createCallPeerConnection();
+    await createCallPeerConnection();
     await joinCallSignalChannel();
     setCallStatus('کانال امن آماده شد؛ در حال پذیرفتن تماس...');
     const {error} = await db.from('call_invitations')
