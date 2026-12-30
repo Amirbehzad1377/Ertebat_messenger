@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./icon-10.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="./icon-10.svg">
+<link rel="icon" href="./assets/ertebat-app-icon.webp" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./assets/ertebat-app-icon.webp">
 <link rel="dns-prefetch" href="//jrckdselbbedvseeamch.supabase.co">
 <link rel="preconnect" href="https://jrckdselbbedvseeamch.supabase.co" crossorigin>
 <title>ارتباط | پیام‌رسان</title>
@@ -201,7 +201,11 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 #groupsList .group-row-info small{color:#91a9ba;font-size:11px}
 #bottomNav{position:fixed;z-index:90;bottom:0;left:50%;transform:translateX(-50%);width:min(650px,100%);height:72px;padding:7px 10px calc(7px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-around;gap:4px;background:rgba(12,27,39,.96);border-top:1px solid #29465b;backdrop-filter:blur(18px)}
 #bottomNav .nav-tab{width:25%;height:56px;min-height:56px;margin:0;padding:5px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:transparent;color:#91a9ba;border-radius:13px;font-size:10px;font-weight:500}
-#bottomNav .nav-tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#bottomNav .nav-tab svg{display:none}
+#bottomNav .nav-tab::before{content:"";display:block;width:28px;height:28px;flex:0 0 28px;background-image:url("./assets/ertebat-nav-icons.webp");background-repeat:no-repeat;background-size:400% 100%;background-position:0 0}
+#bottomNav .nav-tab[data-tab-target="groups"]::before{background-position:33.333% 0}
+#bottomNav .nav-tab[data-tab-target="contacts"]::before{background-position:66.666% 0}
+#bottomNav .nav-tab[data-tab-target="settings"]::before{background-position:100% 0}
 #bottomNav .nav-tab.active{color:#f4d58c;background:#1b3447}
 #bottomNav .nav-tab.active svg{filter:drop-shadow(0 0 5px #d6ad5066)}
 #app.chat-open #bottomNav{display:none}
@@ -434,7 +438,7 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 
 <div id="appTopbar">
 <div class="app-brand">
-<img class="app-brand-icon" src="./icon-10.svg" alt="آیکن ارتباط" width="48" height="48">
+<img class="app-brand-icon" src="./assets/ertebat-app-icon.webp" alt="آیکن ارتباط" width="48" height="48">
 <strong>ارتباط</strong>
 </div>
 <div class="topbar-actions">
