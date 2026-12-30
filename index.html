@@ -774,7 +774,7 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
       <button id="flipCameraCallButton" class="muted-control hidden" type="button" title="تعویض دوربین جلو و عقب" aria-label="تعویض دوربین جلو و عقب">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3l-2-2H9L7 7H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/><circle cx="12" cy="13" r="3"/><path d="M4 3 2 5l2 2M20 21l2-2-2-2"/></svg>
       </button>
-      <button id="hangupCallButton" class="hangup-call hidden" type="button">پایان تماس</button>
+      <button id="hangupCallButton" class="hangup-call hidden" type="button" aria-label="پایان تماس" title="پایان تماس"><svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" focusable="false" fill="currentColor"><path d="M4.6 14.2c4.6-3.4 10.2-3.4 14.8 0l1.2 1c.5.4.6 1.1.3 1.7l-1.3 2.2c-.3.5-.9.7-1.5.5l-3.1-1.1c-.5-.2-.8-.7-.8-1.2v-1.1a16 16 0 0 0-4.4 0v1.1c0 .5-.3 1-.8 1.2l-3.1 1.1c-.6.2-1.2 0-1.5-.5l-1.3-2.2c-.3-.6-.2-1.3.3-1.7z"/></svg></button>
     </div>
   </div>
 </div>
@@ -3167,31 +3167,34 @@ async function handleCallSignal(signal){
 }
 async function finishCall(notifyPeer=true){
   const call = activeCall;
+  if(call?.ending) return;
+  if(call) call.ending = true;
   activeCall = null;
   pendingIceCandidates = [];
-  if(call && notifyPeer){
-    if(call.role === 'caller' && call.invitationId){
-      await db.from('call_invitations').update({status:'cancelled'})
-        .eq('id',call.invitationId).eq('status','pending');
-    }
-    if(callSignalChannel){
-      try{
-        await callSignalChannel.send({
-          type:'broadcast',event:'signal',
-          payload:{callId:call.invitationId,senderId:currentUser.id,kind:'hangup',data:{}}
-        });
-      }catch(e){}
-    }
-    if(call.role === 'caller' && call.invitationId){
-      await db.from('call_invitations').delete().eq('id',call.invitationId);
+  const signalChannel = callSignalChannel;
+  if(call && notifyPeer && signalChannel && call.invitationId){
+    try{
+      await signalChannel.send({
+        type:'broadcast',event:'signal',
+        payload:{callId:call.invitationId,senderId:currentUser.id,kind:'hangup',data:{}}
+      });
+    }catch(e){
+      console.warn('ارسال پایان تماس به مخاطب ناموفق بود:',e);
     }
   }
   if(call?.invitationId){
+    if(call.role === 'caller'){
+      await db.from('call_invitations').update({status:'cancelled'})
+        .eq('id',call.invitationId).eq('status','pending');
+    }
     await db.from('call_invitations').delete().eq('id',call.invitationId);
   }
   if(call?.localStream) call.localStream.getTracks().forEach(track=>track.stop());
   if(call?.pc) call.pc.close();
-  if(callSignalChannel){ await db.removeChannel(callSignalChannel); callSignalChannel=null; }
+  if(signalChannel){
+    await db.removeChannel(signalChannel);
+    if(callSignalChannel === signalChannel) callSignalChannel = null;
+  }
   $('localCallVideo').srcObject = null;
   $('remoteCallVideo').srcObject = null;
   $('callOverlay').classList.add('hidden');
