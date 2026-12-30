@@ -769,8 +769,8 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
     <div id="callControls" class="call-controls">
       <button id="acceptCallButton" class="accept-call hidden" type="button">پاسخ به تماس</button>
       <button id="rejectCallButton" class="reject-call hidden" type="button">رد تماس</button>
-      <button id="muteCallButton" class="muted-control hidden" type="button">قطع میکروفون</button>
-      <button id="speakerCallButton" class="muted-control hidden" type="button" aria-label="بلندگو" title="بلندگو"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+      <button id="muteCallButton" class="muted-control hidden" type="button" aria-label="قطع میکروفون" title="قطع میکروفون"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg></button>
+      <button id="speakerCallButton" class="muted-control hidden" type="button" aria-label="بلندگو روشن" title="بلندگو روشن"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
       <button id="cameraCallButton" class="muted-control hidden" type="button">خاموش‌کردن دوربین</button>
       <button id="flipCameraCallButton" class="muted-control hidden" type="button" title="تعویض دوربین جلو و عقب" aria-label="تعویض دوربین جلو و عقب">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3l-2-2H9L7 7H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/><circle cx="12" cy="13" r="3"/><path d="M4 3 2 5l2 2M20 21l2-2-2-2"/></svg>
@@ -3266,16 +3266,24 @@ async function toggleCallMicrophone(){
   const track = activeCall?.localStream?.getAudioTracks()[0];
   if(!track) return;
   track.enabled = !track.enabled;
-  $('muteCallButton').textContent = track.enabled ? 'قطع میکروفون' : 'فعال‌کردن میکروفون';
+  const button = $('muteCallButton');
+  button.innerHTML = track.enabled ? "<svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8\"/></svg>" : "<svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8M3 3l18 18\"/></svg>";
+  const label = track.enabled ? 'قطع میکروفون' : 'فعال‌کردن میکروفون';
+  button.setAttribute('aria-label',label);
+  button.title = label;
+  button.classList.toggle('muted-control',track.enabled);
 }
 function toggleCallSpeaker(){
   const remoteVideo = $('remoteCallVideo');
   if(!remoteVideo) return;
   remoteVideo.muted = !remoteVideo.muted;
   remoteVideo.volume = remoteVideo.muted ? 0 : 1;
-  $('speakerCallButton').classList.toggle('muted-control',remoteVideo.muted);
-  $('speakerCallButton').textContent = remoteVideo.muted ? 'فعال‌کردن بلندگو' : 'بلندگو فعال است';
-  $('speakerCallButton').setAttribute('aria-label',remoteVideo.muted ? 'فعال‌کردن بلندگو' : 'بلندگو فعال است');
+  const button = $('speakerCallButton');
+  button.innerHTML = remoteVideo.muted ? "<svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 5 6 9H3v6h3l5 4zM16 9l5 6M21 9l-5 6\"/></svg>" : "<svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 5 6 9H3v6h3l5 4z\"/><path d=\"M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13\"/></svg>";
+  const label = remoteVideo.muted ? 'فعال‌کردن بلندگو' : 'خاموش‌کردن بلندگو';
+  button.setAttribute('aria-label',label);
+  button.title = label;
+  button.classList.toggle('muted-control',!remoteVideo.muted);
   if(!remoteVideo.muted) remoteVideo.play().catch(()=>{});
 }
 async function toggleCallCamera(){
