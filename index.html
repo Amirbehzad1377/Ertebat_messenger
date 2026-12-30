@@ -262,6 +262,19 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 #app #profilePanel #choosePhoto:before,#app #profilePanel #logout:before{content:none}
 #app #profilePanel #choosePhoto:before,#app #profilePanel #choosePhoto:after,#app #profilePanel #logout:before,#app #profilePanel #logout:after{content:none!important;display:none!important}
 #app #profilePanel #choosePhoto,#app #profilePanel #logout{font-family:inherit}
+/* Final blue-gold icon treatment for chat controls */
+#chatPanel .topline #back{background:linear-gradient(145deg,#24465d,#172f42);border:1px solid rgba(214,173,80,.48);box-shadow:inset 0 1px 0 #ffffff12,0 4px 12px #0002}
+#chatPanel .topline #back:after{content:"➜";font-size:23px;color:#f0c96b}
+#chatPanel .call-actions button{background:linear-gradient(145deg,#24465d,#172f42);border:1px solid rgba(214,173,80,.42);color:#f0c96b;box-shadow:inset 0 1px 0 #ffffff12,0 4px 12px #0002}
+#chatPanel .call-actions button svg{stroke:#f0c96b;width:23px;height:23px;stroke-width:2}
+#chatPanel .composer #attachButton,#chatPanel .composer #recordAudioButton{background:linear-gradient(145deg,#24465d,#172f42);border:1px solid rgba(214,173,80,.42);color:#f0c96b;box-shadow:inset 0 1px 0 #ffffff12,0 4px 12px #0002}
+#chatPanel .composer #attachButton svg,#chatPanel .composer #recordAudioButton svg{stroke:#f0c96b;width:24px;height:24px;stroke-width:2}
+#chatPanel .composer #send{background:linear-gradient(145deg,#f0cf75,#c99a35);border:1px solid #f6df9e;color:#173044;box-shadow:0 4px 14px #d6ad5040}
+#chatPanel .composer #send svg{stroke:#173044;width:24px;height:24px;stroke-width:2.2}
+#chatPanel .topline #back:active,#chatPanel .call-actions button:active,#chatPanel .composer button:active{transform:scale(.96)}
+#app #profilePanel #choosePhoto:before,#app #profilePanel #choosePhoto:after,#app #profilePanel #logout:before,#app #profilePanel #logout:after{content:none!important;display:none!important}
+#app #profilePanel #choosePhoto{gap:11px}
+#app #profilePanel #choosePhoto>span,#app #profilePanel #logout>span{display:block}
 #app #profilePanel #choosePhoto>svg,#app #profilePanel #logout>svg{display:block;visibility:visible}
 #chatPanel #pinMessage:before{content:"📌  "}
 #chatPanel #replyMessage:before{content:"↩  "}
