@@ -2733,7 +2733,7 @@ function setCallVideoLayout(localIsPrimary){
 }
 function toggleCallVideoLayout(){
   if(!activeCall || activeCall.type !== 'video') return;
-  setCallVideoLayout(!$('localCallVideo').classList.contains('call-video-small'));
+  setCallVideoLayout($('localCallVideo').classList.contains('call-video-small'));
 }
 function showCallOverlay(title,statusText){
   $('callTitle').textContent = title;
