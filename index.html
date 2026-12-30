@@ -3006,6 +3006,7 @@ function setCallControls({accept=false,reject=false,hangup=false,mute=false,spea
   if(mute) $('muteCallButton').classList.remove('muted-control');
   if(speaker) $('speakerCallButton').classList.remove('muted-control');
   if(camera) $('cameraCallButton').classList.remove('muted-control');
+  if(camera) $('flipCameraCallButton').classList.remove('muted-control');
   $('flipCameraCallButton').classList.toggle('hidden',!camera);
 }
 async function watchCallInvitations(){
