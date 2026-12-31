@@ -3456,18 +3456,15 @@ function updateCallSpeakerButton(){
 function toggleCallSpeaker(){
   const remoteVideo = $('remoteCallVideo');
   if(!remoteVideo) return;
+  // Use the native media element volume on Android/iOS WebViews.
+  // Avoid inserting a WebAudio node into the live call audio path.
   remoteVideo.muted = false;
   callSpeakerLow = !callSpeakerLow;
-  const controlledByWebAudio = setupCallAudioControl();
-  if(controlledByWebAudio){
-    callAudioContext.resume().catch(()=>{});
-    callAudioGain.gain.setTargetAtTime(callSpeakerLow ? 0.35 : 1,callAudioContext.currentTime,0.04);
-    remoteVideo.volume = 1;
-  }else{
-    remoteVideo.volume = callSpeakerLow ? 0.35 : 1;
-  }
+  remoteVideo.volume = callSpeakerLow ? 0.35 : 1;
   updateCallSpeakerButton();
-  remoteVideo.play().catch(()=>{});
+  remoteVideo.play().catch(error=>{
+    console.warn('پخش صدای تماس ناموفق بود:',error);
+  });
 }
 async function toggleCallCamera(){
   const track = activeCall?.localStream?.getVideoTracks()[0];
