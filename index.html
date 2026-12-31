@@ -3195,23 +3195,22 @@ async function createCallPeerConnection(){
   pc.ontrack = async event=>{
     const remoteVideo = $('remoteCallVideo');
     const stream = event.streams && event.streams[0] ? event.streams[0] : new MediaStream([event.track]);
+    // Keep remote media on the native media-element output path. Routing
+    // WebRTC audio through WebAudio can silence playback on Android WebView
+    // when its AudioContext is suspended or resumed outside a user gesture.
     remoteVideo.srcObject = stream;
     remoteVideo.muted = false;
+    remoteVideo.defaultMuted = false;
     remoteVideo.volume = 1;
-    const audioControlReady = setupCallAudioControl();
+    remoteVideo.playsInline = true;
     updateCallSpeakerButton();
     try{
-      // MediaElementAudioSourceNode routes audio through Web Audio; resume it
-      // after the user has started or accepted the call, otherwise remote audio
-      // can remain silent while the peer connection itself stays connected.
-      if(audioControlReady && callAudioContext?.state === 'suspended'){
-        await callAudioContext.resume();
-      }
-      await remoteVideo.play();
+      const playResult = remoteVideo.play();
+      if(playResult && typeof playResult.then === 'function') await playResult;
       setCallStatus('رسانه مخاطب دریافت شد؛ تماس در حال تکمیل است...');
     }catch(error){
       console.warn('پخش رسانه مخاطب ناموفق بود:',error);
-      setCallStatus('رسانه مخاطب دریافت شد؛ پخش صدا یا تصویر نیاز به بررسی دارد.');
+      setCallStatus('رسانه دریافت شد اما پخش خودکار مسدود شد؛ یک‌بار روی صفحه تماس بزنید.');
     }
   };
   pc.onicecandidate = event=>{
@@ -3332,29 +3331,49 @@ async function createAndSendOffer(){
 async function handleCallSignal(signal){
   if(!activeCall || !signal || signal.senderId === currentUser.id ||
      signal.callId !== activeCall.invitationId) return;
-  if(signal.kind === 'offer' && activeCall.role === 'callee'){
-    await activeCall.pc.setRemoteDescription(new RTCSessionDescription(signal.data));
-    const answer = await activeCall.pc.createAnswer();
-    await activeCall.pc.setLocalDescription(answer);
-    await sendCallSignal('answer',activeCall.pc.localDescription.toJSON());
-    for(const candidate of pendingIceCandidates.splice(0)){
-      await activeCall.pc.addIceCandidate(new RTCIceCandidate(candidate));
+  const call = activeCall;
+  // Process signalling messages in arrival order. This prevents ICE candidates
+  // racing the remote offer/answer description on slower mobile WebViews.
+  call.signalQueue = (call.signalQueue || Promise.resolve()).then(async()=>{
+    if(activeCall !== call || call.ending || !call.pc) return;
+    if(signal.kind === 'offer' && call.role === 'callee'){
+      if(call.pc.signalingState !== 'stable') return;
+      await call.pc.setRemoteDescription(new RTCSessionDescription(signal.data));
+      for(const candidate of (call.pendingIceCandidates || [])){
+        await call.pc.addIceCandidate(new RTCIceCandidate(candidate));
+      }
+      call.pendingIceCandidates = [];
+      const answer = await call.pc.createAnswer();
+      await call.pc.setLocalDescription(answer);
+      await sendCallSignal('answer',call.pc.localDescription.toJSON());
+      setCallStatus('پاسخ تماس ارسال شد؛ در حال برقراری صدا و تصویر...');
+    }else if(signal.kind === 'answer' && call.role === 'caller'){
+      if(call.pc.signalingState !== 'have-local-offer') return;
+      await call.pc.setRemoteDescription(new RTCSessionDescription(signal.data));
+      for(const candidate of (call.pendingIceCandidates || [])){
+        await call.pc.addIceCandidate(new RTCIceCandidate(candidate));
+      }
+      call.pendingIceCandidates = [];
+      setCallStatus('پاسخ دریافت شد؛ در حال اتصال صدا و تصویر...');
+    }else if(signal.kind === 'ice'){
+      if(!signal.data || call.pc.signalingState === 'closed') return;
+      if(call.pc.remoteDescription?.type){
+        await call.pc.addIceCandidate(new RTCIceCandidate(signal.data));
+      }else{
+        call.pendingIceCandidates = call.pendingIceCandidates || [];
+        call.pendingIceCandidates.push(signal.data);
+      }
+    }else if(signal.kind === 'hangup'){
+      setCallStatus('مخاطب تماس را پایان داد.');
+      setTimeout(()=>{if(activeCall === call) finishCall(false);},700);
     }
-    setCallStatus('در حال اتصال به مخاطب...');
-  }else if(signal.kind === 'answer' && activeCall.role === 'caller'){
-    await activeCall.pc.setRemoteDescription(new RTCSessionDescription(signal.data));
-    for(const candidate of pendingIceCandidates.splice(0)){
-      await activeCall.pc.addIceCandidate(new RTCIceCandidate(candidate));
+  }).catch(error=>{
+    console.error('خطای پردازش پیام تماس:',signal.kind,error);
+    if(activeCall === call && !call.ending){
+      setCallStatus('خطا در برقراری تماس ('+signal.kind+'): '+(error.message || error));
     }
-    setCallStatus('در حال اتصال به مخاطب...');
-  }else if(signal.kind === 'ice'){
-    const candidate = new RTCIceCandidate(signal.data);
-    if(activeCall.pc.remoteDescription) await activeCall.pc.addIceCandidate(candidate);
-    else pendingIceCandidates.push(signal.data);
-  }else if(signal.kind === 'hangup'){
-    setCallStatus('مخاطب تماس را پایان داد.');
-    setTimeout(()=>finishCall(false),700);
-  }
+  });
+  return call.signalQueue;
 }
 async function finishCall(notifyPeer=true){
   stopCallRingtone();
