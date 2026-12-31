@@ -3245,19 +3245,29 @@ async function startOutgoingCall(type){
       peerAvatar:activePeer.avatar_url || defaultAvatar,
       type,invitationId:null,offerStarted:false,localStream:null,pc:null
     };
-    showCallOverlay('تماس با ' + activeCall.peerName,'در حال درخواست دسترسی میکروفون و دوربین...');
+    showCallOverlay('تماس با ' + activeCall.peerName,'در حال ارسال درخواست تماس...');
     setCallControls({hangup:true,mute:true,speaker:true,camera:type === 'video'});
     startCallRingtone();
-    await prepareCallMedia(type);
-    setCallStatus('دسترسی رسانه آماده شد؛ در حال اتصال امن تماس...');
-    await createCallPeerConnection();
-    await joinCallSignalChannel();
+    // Create the invitation first so the receiver is notified even if media permission is slow.
     const {data,error} = await db.from('call_invitations').insert({
       caller_id:currentUser.id,receiver_id:activePeer.id,call_type:type
     }).select('id').single();
     if(error) throw error;
     activeCall.invitationId = data.id;
-    setCallStatus('در حال تماس با ' + activeCall.peerName + '...');
+    setCallStatus('درخواست تماس ارسال شد؛ در حال فعال‌سازی میکروفون و دوربین...');
+    await prepareCallMedia(type);
+    setCallStatus('دسترسی رسانه آماده شد؛ در حال اتصال امن تماس...');
+    await createCallPeerConnection();
+    await joinCallSignalChannel();
+    const {data:latestInvite,error:inviteError} = await db.from('call_invitations')
+      .select('status').eq('id',activeCall.invitationId).maybeSingle();
+    if(inviteError) throw inviteError;
+    if(latestInvite?.status === 'accepted'){
+      setCallStatus('مخاطب تماس را پاسخ داده؛ در حال برقراری تماس...');
+      await createAndSendOffer();
+    }else{
+      setCallStatus('در حال تماس با ' + activeCall.peerName + '...');
+    }
   }catch(error){
     status('شروع تماس ناموفق بود: '+error.message);
     await finishCall(false);
@@ -3299,7 +3309,8 @@ async function rejectIncomingCall(){
   $('callOverlay').classList.add('hidden');
 }
 async function createAndSendOffer(){
-  if(!activeCall || activeCall.role !== 'caller' || activeCall.offerStarted) return;
+  if(!activeCall || activeCall.role !== 'caller' || activeCall.offerStarted ||
+     !activeCall.pc || !callSignalChannel || !activeCall.invitationId) return;
   activeCall.offerStarted = true;
   try{
     const offer = await activeCall.pc.createOffer();
