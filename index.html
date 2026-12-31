@@ -3197,14 +3197,21 @@ async function createCallPeerConnection(){
     const stream = event.streams && event.streams[0] ? event.streams[0] : new MediaStream([event.track]);
     remoteVideo.srcObject = stream;
     remoteVideo.muted = false;
-    setupCallAudioControl();
+    remoteVideo.volume = 1;
+    const audioControlReady = setupCallAudioControl();
     updateCallSpeakerButton();
     try{
+      // MediaElementAudioSourceNode routes audio through Web Audio; resume it
+      // after the user has started or accepted the call, otherwise remote audio
+      // can remain silent while the peer connection itself stays connected.
+      if(audioControlReady && callAudioContext?.state === 'suspended'){
+        await callAudioContext.resume();
+      }
       await remoteVideo.play();
-      setCallStatus('تصویر مخاطب دریافت شد؛ در حال تکمیل اتصال...');
+      setCallStatus('رسانه مخاطب دریافت شد؛ تماس در حال تکمیل است...');
     }catch(error){
-      console.warn('پخش تصویر مخاطب ناموفق بود:',error);
-      setCallStatus('تصویر مخاطب دریافت شد؛ برای پخش، یک‌بار روی تصویر بزرگ بزنید.');
+      console.warn('پخش رسانه مخاطب ناموفق بود:',error);
+      setCallStatus('رسانه مخاطب دریافت شد؛ پخش صدا یا تصویر نیاز به بررسی دارد.');
     }
   };
   pc.onicecandidate = event=>{
