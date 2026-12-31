@@ -3128,25 +3128,43 @@ async function createCallPeerConnection(){
   const pc = new RTCPeerConnection({iceServers:turnConfig.iceServers});
   activeCall.pc = pc;
   activeCall.localStream.getTracks().forEach(track=>pc.addTrack(track,activeCall.localStream));
-  pc.ontrack = event=>{
-    const stream = event.streams && event.streams[0];
-    if(stream){
-       const remoteVideo = $('remoteCallVideo');
-       remoteVideo.srcObject = stream;
-       remoteVideo.muted = false;
-       setupCallAudioControl();
-       updateCallSpeakerButton();
-     }
-    setCallStatus('تماس برقرار است.');
+  pc.ontrack = async event=>{
+    const remoteVideo = $('remoteCallVideo');
+    const stream = event.streams && event.streams[0] ? event.streams[0] : new MediaStream([event.track]);
+    remoteVideo.srcObject = stream;
+    remoteVideo.muted = false;
+    setupCallAudioControl();
+    updateCallSpeakerButton();
+    try{
+      await remoteVideo.play();
+      setCallStatus('تصویر مخاطب دریافت شد؛ در حال تکمیل اتصال...');
+    }catch(error){
+      console.warn('پخش تصویر مخاطب ناموفق بود:',error);
+      setCallStatus('تصویر مخاطب دریافت شد؛ برای پخش، یک‌بار روی تصویر بزرگ بزنید.');
+    }
   };
   pc.onicecandidate = event=>{
     if(event.candidate && callSignalChannel){
-      sendCallSignal('ice',event.candidate.toJSON()).catch(error=>setCallStatus(error.message));
+      sendCallSignal('ice',event.candidate.toJSON()).catch(error=>setCallStatus('ارسال مسیر شبکه ناموفق بود: '+error.message));
     }
+  };
+  pc.onsignalingstatechange = ()=>{
+    setCallStatus('وضعیت تبادل تماس: '+pc.signalingState);
+  };
+  pc.oniceconnectionstatechange = ()=>{
+    const states = {
+      checking:'در حال پیدا کردن مسیر ارتباط بین دو گوشی...',
+      connected:'مسیر شبکه برقرار شد؛ در حال دریافت تصویر...',
+      completed:'مسیر شبکه کامل شد؛ در حال دریافت تصویر...',
+      disconnected:'ارتباط شبکه ناپایدار شده است...',
+      failed:'مسیر شبکه پیدا نشد؛ تنظیمات TURN یا شبکه را باید بررسی کنیم.',
+      closed:'اتصال تماس بسته شد.'
+    };
+    if(states[pc.iceConnectionState]) setCallStatus(states[pc.iceConnectionState]);
   };
   pc.onconnectionstatechange = ()=>{
     if(pc.connectionState === 'connected') setCallStatus('تماس برقرار است.');
-    if(pc.connectionState === 'failed') setCallStatus('اتصال برقرار نشد؛ ممکن است شبکه به سرور TURN نیاز داشته باشد.');
+    if(pc.connectionState === 'failed') setCallStatus('اتصال برقرار نشد؛ مسیر شبکه یا سرور TURN مشکل دارد.');
     if(pc.connectionState === 'disconnected') setCallStatus('ارتباط ناپایدار شده است...');
   };
   return pc;
