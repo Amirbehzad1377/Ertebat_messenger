@@ -3095,14 +3095,27 @@ async function prepareCallMedia(type){
   if(!navigator.mediaDevices?.getUserMedia){
     throw new Error('مرورگر اجازه دسترسی به میکروفون و دوربین را نمی‌دهد. از نشانی امن HTTPS استفاده کنید.');
   }
+  setCallStatus(type === 'video' ? 'در حال فعال‌سازی دوربین و میکروفون...' : 'در حال فعال‌سازی میکروفون...');
   const stream = await navigator.mediaDevices.getUserMedia({
     audio:true,video:type === 'video' ? {facingMode:{ideal:'user'}} : false
   });
+  if(!stream.getAudioTracks().length || (type === 'video' && !stream.getVideoTracks().length)){
+    stream.getTracks().forEach(track=>track.stop());
+    throw new Error('مرورگر جریان دوربین یا میکروفون را برنگرداند.');
+  }
   if(type === 'video') activeCall.cameraFacingMode = 'user';
   activeCall.localStream = stream;
-  $('localCallVideo').srcObject = stream;
-  $('localCallVideo').muted = true;
+  const localVideo = $('localCallVideo');
+  localVideo.srcObject = stream;
+  localVideo.muted = true;
   setCallVideoMode(type);
+  try{
+    await localVideo.play();
+  }catch(error){
+    console.warn('پخش پیش‌نمایش دوربین ناموفق بود:',error);
+    throw new Error('دوربین فعال شد، اما نمایش تصویر در پنجره تماس ناموفق بود. صفحه را یک‌بار تازه‌سازی کنید.');
+  }
+  setCallStatus('دوربین و میکروفون فعال شدند؛ در حال اتصال امن تماس...');
   return stream;
 }
 async function createCallPeerConnection(){
