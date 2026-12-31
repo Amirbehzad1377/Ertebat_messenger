@@ -895,6 +895,8 @@ let longPressTimer = null;
 let notificationRegistration = null;
 const persianDateTimeFormatter = new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short'});
 let callWatchChannel = null;
+let callInvitePollTimer = null;
+let callInvitePollBusy = false;
 let callSignalChannel = null;
 let activeCall = null;
 let incomingCall = null;
@@ -1081,6 +1083,8 @@ function showApp(user){
 }
 
 function showLogin(){
+  if(callInvitePollTimer){ clearInterval(callInvitePollTimer); callInvitePollTimer=null; }
+  callInvitePollBusy = false;
   if(callWatchChannel){ db.removeChannel(callWatchChannel); callWatchChannel=null; }
   if(callSignalChannel){ db.removeChannel(callSignalChannel); callSignalChannel=null; }
   $('callOverlay').classList.add('hidden');
@@ -3013,7 +3017,27 @@ function setCallControls({accept=false,reject=false,hangup=false,mute=false,spea
   if(camera) $('flipCameraCallButton').classList.remove('muted-control');
   $('flipCameraCallButton').classList.toggle('hidden',!camera);
 }
+async function pollIncomingInvitations(){
+  if(!currentUser || activeCall || incomingCall || callInvitePollBusy) return;
+  callInvitePollBusy = true;
+  try{
+    const cutoff = new Date(Date.now()-90000).toISOString();
+    const {data,error} = await db.from('call_invitations')
+      .select('id,caller_id,receiver_id,call_type,status,created_at')
+      .eq('receiver_id',currentUser.id).eq('status','pending')
+      .gte('created_at',cutoff).order('created_at',{ascending:false}).limit(5);
+    if(error) throw error;
+    for(const invite of (data || [])){
+      if(!activeCall && !incomingCall) await handleIncomingInvitation(invite);
+    }
+  }catch(error){
+    console.warn('بررسی پشتیبان تماس ورودی ناموفق بود:',error);
+  }finally{
+    callInvitePollBusy = false;
+  }
+}
 async function watchCallInvitations(){
+  if(callInvitePollTimer){ clearInterval(callInvitePollTimer); callInvitePollTimer = null; }
   if(callWatchChannel) await db.removeChannel(callWatchChannel);
   callWatchChannel = db.channel('call-inbox-' + currentUser.id)
     .on('postgres_changes',{
@@ -3033,14 +3057,20 @@ async function watchCallInvitations(){
         $('callOverlay').classList.add('hidden');
       }
     })
-    .subscribe();
+    .subscribe(state=>{
+      if(state !== 'SUBSCRIBED') console.warn('وضعیت کانال دریافت تماس:',state);
+    });
+  await pollIncomingInvitations();
+  callInvitePollTimer = setInterval(pollIncomingInvitations,3000);
 }
 async function handleIncomingInvitation(invite){
   if(!invite || invite.status !== 'pending' || activeCall || incomingCall) return;
   if(Date.now() - new Date(invite.created_at).getTime() > 90000) return;
+  incomingCall = {...invite,caller:null};
   const {data:caller} = await db.from('profiles')
     .select('id,display_name,avatar_url').eq('id',invite.caller_id).maybeSingle();
-  incomingCall = {...invite,caller};
+  if(!incomingCall || incomingCall.id !== invite.id) return;
+  incomingCall.caller = caller;
   startCallRingtone();
   const name = caller?.display_name || 'کاربر ارتباط';
   const typeLabel = invite.call_type === 'video' ? 'تصویری' : 'صوتی';
