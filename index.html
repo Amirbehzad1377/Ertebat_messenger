@@ -902,6 +902,7 @@ let callAudioContext = null;
 let callAudioSource = null;
 let callAudioGain = null;
 let callSpeakerLow = true;
+let callDurationInterval = null;
 
 const defaultAvatar =
 'https://ui-avatars.com/api/?name=Ertebat&background=405263&color=ffffff';
@@ -1085,6 +1086,7 @@ function showApp(user){
 
 function showLogin(){
   if(callInvitePollTimer){ clearInterval(callInvitePollTimer); callInvitePollTimer=null; }
+  stopCallDurationTimer();
   callInvitePollBusy = false;
   if(callWatchChannel){ db.removeChannel(callWatchChannel); callWatchChannel=null; }
   if(callSignalChannel){ db.removeChannel(callSignalChannel); callSignalChannel=null; }
@@ -2985,6 +2987,23 @@ async function startCallRingtone(){
 function setCallStatus(message){
   if($('callStatus')) $('callStatus').textContent = message;
 }
+function stopCallDurationTimer(){
+  if(callDurationInterval){ clearInterval(callDurationInterval); callDurationInterval=null; }
+}
+function startCallDurationTimer(call){
+  if(!call || call.connectedAt || activeCall !== call) return;
+  call.connectedAt = Date.now();
+  stopCallDurationTimer();
+  const render = ()=>{
+    if(activeCall !== call || call.ending){ stopCallDurationTimer(); return; }
+    const seconds = Math.max(0,Math.floor((Date.now()-call.connectedAt)/1000));
+    const mm = String(Math.floor(seconds/60)).padStart(2,'0');
+    const ss = String(seconds%60).padStart(2,'0');
+    setCallStatus('تماس برقرار است · '+mm+':'+ss);
+  };
+  render();
+  callDurationInterval = setInterval(render,1000);
+}
 function callTopic(a,b){
   return 'call:' + [a,b].sort().join(':');
 }
@@ -3186,62 +3205,118 @@ async function prepareCallMedia(type){
   }
 }
 async function createCallPeerConnection(){
+  const call = activeCall;
+  if(!call) throw new Error('تماس فعال نیست.');
   setCallStatus('در حال دریافت تنظیمات امن سرور تماس...');
   const {data:turnConfig,error:turnError} = await db.functions.invoke('get-turn-servers');
   if(turnError) throw new Error('دریافت تنظیمات TURN ناموفق بود: '+turnError.message);
-  if(!Array.isArray(turnConfig?.iceServers) || turnConfig.iceServers.length < 2){
-    throw new Error('تنظیمات سرور TURN کامل نیست.');
+  const iceServers = turnConfig?.iceServers;
+  const hasTurn = Array.isArray(iceServers) && iceServers.some(server=>
+    (Array.isArray(server.urls) ? server.urls : [server.urls]).some(url=>typeof url === 'string' && /^turns?:/i.test(url))
+  );
+  if(!Array.isArray(iceServers) || !hasTurn){
+    throw new Error('سرور TURN معتبر از تنظیمات دریافت نشد؛ تماس بین اینترنت‌های متفاوت برقرار نمی‌شود.');
   }
-  const pc = new RTCPeerConnection({iceServers:turnConfig.iceServers});
-  activeCall.pc = pc;
-  activeCall.localStream.getTracks().forEach(track=>pc.addTrack(track,activeCall.localStream));
+  const pc = new RTCPeerConnection({
+    iceServers,
+    iceCandidatePoolSize:10,
+    bundlePolicy:'max-bundle',
+    rtcpMuxPolicy:'require',
+    iceTransportPolicy:'all'
+  });
+  call.pc = pc;
+  call.localStream.getTracks().forEach(track=>pc.addTrack(track,call.localStream));
   pc.ontrack = async event=>{
     const remoteVideo = $('remoteCallVideo');
-    const stream = event.streams && event.streams[0] ? event.streams[0] : new MediaStream([event.track]);
-    // Keep remote media on the native media-element output path. Routing
-    // WebRTC audio through WebAudio can silence playback on Android WebView
-    // when its AudioContext is suspended or resumed outside a user gesture.
+    let stream = event.streams && event.streams[0];
+    if(stream){
+      call.remoteStream = stream;
+    }else{
+      call.remoteStream = call.remoteStream || new MediaStream();
+      if(!call.remoteStream.getTracks().some(track=>track.id === event.track.id)) call.remoteStream.addTrack(event.track);
+      stream = call.remoteStream;
+    }
     remoteVideo.srcObject = stream;
+    remoteVideo.autoplay = true;
     remoteVideo.muted = false;
     remoteVideo.defaultMuted = false;
-    remoteVideo.volume = 1;
+    remoteVideo.volume = callSpeakerLow ? 0.35 : 1;
     remoteVideo.playsInline = true;
     updateCallSpeakerButton();
     try{
       const playResult = remoteVideo.play();
       if(playResult && typeof playResult.then === 'function') await playResult;
-      setCallStatus('رسانه مخاطب دریافت شد؛ تماس در حال تکمیل است...');
+      setCallStatus('رسانه مخاطب دریافت شد؛ در حال تکمیل تماس...');
     }catch(error){
       console.warn('پخش رسانه مخاطب ناموفق بود:',error);
-      setCallStatus('رسانه دریافت شد اما پخش خودکار مسدود شد؛ یک‌بار روی صفحه تماس بزنید.');
+      setCallStatus('رسانه دریافت شد؛ برای فعال‌شدن صدای مخاطب یک‌بار روی صفحه تماس بزنید.');
     }
+    event.track.onunmute = ()=>remoteVideo.play().catch(()=>{});
   };
   pc.onicecandidate = event=>{
-    if(event.candidate && callSignalChannel){
+    if(event.candidate && callSignalChannel && activeCall === call){
       sendCallSignal('ice',event.candidate.toJSON()).catch(error=>setCallStatus('ارسال مسیر شبکه ناموفق بود: '+error.message));
     }
   };
+  pc.onicecandidateerror = event=>{
+    const code = event.errorCode ? ' کد '+event.errorCode : '';
+    console.warn('ICE candidate error:',event.errorCode,event.errorText,event.url);
+    setCallStatus('خطای مسیر شبکه'+code+'؛ در حال بررسی مسیر جایگزین...');
+  };
+  pc.onicegatheringstatechange = ()=>{
+    if(pc.iceGatheringState === 'complete' && pc.iceConnectionState !== 'connected' && pc.iceConnectionState !== 'completed'){
+      setCallStatus('جست‌وجوی مسیرهای شبکه کامل شد؛ منتظر اتصال گوشی مقابل...');
+    }
+  };
   pc.onsignalingstatechange = ()=>{
-    setCallStatus('وضعیت تبادل تماس: '+pc.signalingState);
+    console.info('WebRTC signaling state:',pc.signalingState);
   };
   pc.oniceconnectionstatechange = ()=>{
     const states = {
       checking:'در حال پیدا کردن مسیر ارتباط بین دو گوشی...',
-      connected:'مسیر شبکه برقرار شد؛ در حال دریافت تصویر...',
-      completed:'مسیر شبکه کامل شد؛ در حال دریافت تصویر...',
-      disconnected:'ارتباط شبکه ناپایدار شده است...',
-      failed:'مسیر شبکه پیدا نشد؛ تنظیمات TURN یا شبکه را باید بررسی کنیم.',
+      connected:'مسیر شبکه برقرار شد؛ در حال دریافت رسانه...',
+      completed:'مسیر شبکه کامل شد؛ در حال دریافت رسانه...',
+      disconnected:'ارتباط شبکه ناپایدار شده؛ تلاش برای بازیابی...',
+      failed:'مسیر مستقیم شبکه ناموفق بود؛ در حال تلاش مجدد از مسیر TURN...',
       closed:'اتصال تماس بسته شد.'
     };
     if(states[pc.iceConnectionState]) setCallStatus(states[pc.iceConnectionState]);
+    if(pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') startCallDurationTimer(call);
+    if(pc.iceConnectionState === 'failed' && activeCall === call && !call.ending){
+      if(call.role === 'caller') restartCallIce(call);
+      else if(!call.iceRestartRequested){
+        call.iceRestartRequested = true;
+        sendCallSignal('ice-restart-request',{}).catch(error=>setCallStatus('درخواست بازیابی مسیر ارسال نشد: '+error.message));
+      }
+    }
+    if(pc.iceConnectionState === 'disconnected' && activeCall === call && !call.disconnectTimer){
+      call.disconnectTimer = setTimeout(()=>{
+        call.disconnectTimer = null;
+        if(activeCall === call && pc.iceConnectionState === 'disconnected'){
+          if(call.role === 'caller') restartCallIce(call);
+          else if(!call.iceRestartRequested){
+            call.iceRestartRequested = true;
+            sendCallSignal('ice-restart-request',{}).catch(()=>{});
+          }
+        }
+      },5000);
+    }
+    if((pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') && call.disconnectTimer){
+      clearTimeout(call.disconnectTimer); call.disconnectTimer=null;
+    }
   };
   pc.onconnectionstatechange = ()=>{
-    if(pc.connectionState === 'connected') setCallStatus('تماس برقرار است.');
-    if(pc.connectionState === 'failed') setCallStatus('اتصال برقرار نشد؛ مسیر شبکه یا سرور TURN مشکل دارد.');
-    if(pc.connectionState === 'disconnected') setCallStatus('ارتباط ناپایدار شده است...');
+    if(pc.connectionState === 'connected') startCallDurationTimer(call);
+    if(pc.connectionState === 'failed' && activeCall === call && !call.ending){
+      if(call.role === 'caller') restartCallIce(call);
+      else if(!call.iceRestartRequested){
+        call.iceRestartRequested = true;
+        sendCallSignal('ice-restart-request',{}).catch(()=>{});
+      }
+    }
+    if(pc.connectionState === 'disconnected') setCallStatus('ارتباط ناپایدار شده؛ در حال تلاش برای بازیابی...');
   };
-  return pc;
-}
+  return pc;}
 async function startOutgoingCall(type){
   if(!activePeer || activeCall || incomingCall) return;
   if(!window.isSecureContext){
@@ -3320,15 +3395,32 @@ async function rejectIncomingCall(){
 async function createAndSendOffer(){
   if(!activeCall || activeCall.role !== 'caller' || activeCall.offerStarted ||
      !activeCall.pc || !callSignalChannel || !activeCall.invitationId) return;
-  activeCall.offerStarted = true;
+  const call = activeCall;
+  call.offerStarted = true;
   try{
-    const offer = await activeCall.pc.createOffer();
-    await activeCall.pc.setLocalDescription(offer);
-    await sendCallSignal('offer',activeCall.pc.localDescription.toJSON());
+    const offer = await call.pc.createOffer();
+    await call.pc.setLocalDescription(offer);
+    await sendCallSignal('offer',call.pc.localDescription.toJSON());
     setCallStatus('در حال برقراری تماس...');
   }catch(error){
-    activeCall.offerStarted = false;
+    call.offerStarted = false;
     setCallStatus('ساخت تماس ناموفق بود: '+error.message);
+  }
+}
+async function restartCallIce(call=activeCall){
+  if(!call || activeCall !== call || call.ending || call.role !== 'caller' ||
+     call.iceRestartAttempted || !call.pc || !callSignalChannel ||
+     call.pc.signalingState !== 'stable') return false;
+  call.iceRestartAttempted = true;
+  try{
+    setCallStatus('در حال نوسازی مسیر ارتباط از طریق TURN...');
+    const offer = await call.pc.createOffer({iceRestart:true});
+    await call.pc.setLocalDescription(offer);
+    await sendCallSignal('offer',call.pc.localDescription.toJSON());
+    return true;
+  }catch(error){
+    setCallStatus('بازیابی مسیر تماس ناموفق بود: '+(error.message || error));
+    return false;
   }
 }
 async function handleCallSignal(signal){
@@ -3366,6 +3458,8 @@ async function handleCallSignal(signal){
         call.pendingIceCandidates = call.pendingIceCandidates || [];
         call.pendingIceCandidates.push(signal.data);
       }
+    }else if(signal.kind === 'ice-restart-request' && call.role === 'caller'){
+      await restartCallIce(call);
     }else if(signal.kind === 'hangup'){
       setCallStatus('مخاطب تماس را پایان داد.');
       setTimeout(()=>{if(activeCall === call) finishCall(false);},700);
@@ -3380,6 +3474,7 @@ async function handleCallSignal(signal){
 }
 async function finishCall(notifyPeer=true){
   stopCallRingtone();
+  stopCallDurationTimer();
   const call = activeCall;
   if(call?.ending) return;
   if(call) call.ending = true;
@@ -3403,6 +3498,7 @@ async function finishCall(notifyPeer=true){
     }
     await db.from('call_invitations').delete().eq('id',call.invitationId);
   }
+  if(call?.disconnectTimer) clearTimeout(call.disconnectTimer);
   if(call?.localStream) call.localStream.getTracks().forEach(track=>track.stop());
   if(call?.pc) call.pc.close();
   if(signalChannel){
@@ -3516,6 +3612,13 @@ function bindCallButtons(){
   $('flipCameraCallButton').onclick = toggleCallCameraFacing;
   $('remoteCallVideo').onclick = toggleCallVideoLayout;
   $('localCallVideo').onclick = toggleCallVideoLayout;
+  $('callOverlay').addEventListener('click',()=>{
+    const remoteVideo=$('remoteCallVideo');
+    if(remoteVideo?.srcObject){
+      remoteVideo.muted=false;
+      remoteVideo.play().catch(error=>console.warn('فعال‌سازی صدای تماس نیازمند لمس کاربر است:',error));
+    }
+  });
   ['remoteCallVideo','localCallVideo'].forEach(id=>{
     $(id).onkeydown = event=>{
       if(event.key === 'Enter' || event.key === ' '){
