@@ -3382,23 +3382,22 @@ async function createCallPeerConnection(){
       closed:'اتصال تماس بسته شد.'
     };
     if(states[pc.iceConnectionState]) setCallStatus(states[pc.iceConnectionState]);
-    if(pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed'){ startCallDurationTimer(call); startCallQualityMonitor(call,pc); }
+    if(pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed'){
+      startCallDurationTimer(call); startCallQualityMonitor(call,pc);
+      call.iceRestartInProgress=false; call.iceRestartAttempts=0; call.iceRequestAttempts=0;
+      if(call.iceRestartTimer){clearTimeout(call.iceRestartTimer);call.iceRestartTimer=null;}
+      if(call.iceRequestTimer){clearTimeout(call.iceRequestTimer);call.iceRequestTimer=null;}
+    }
     if(pc.iceConnectionState === 'failed' && activeCall === call && !call.ending){
       if(call.role === 'caller') restartCallIce(call);
-      else if(!call.iceRestartRequested){
-        call.iceRestartRequested = true;
-        sendCallSignal('ice-restart-request',{}).catch(error=>setCallStatus('درخواست بازیابی مسیر ارسال نشد: '+error.message));
-      }
+      else requestCallIceRestart(call);
     }
     if(pc.iceConnectionState === 'disconnected' && activeCall === call && !call.disconnectTimer){
       call.disconnectTimer = setTimeout(()=>{
         call.disconnectTimer = null;
         if(activeCall === call && pc.iceConnectionState === 'disconnected'){
           if(call.role === 'caller') restartCallIce(call);
-          else if(!call.iceRestartRequested){
-            call.iceRestartRequested = true;
-            sendCallSignal('ice-restart-request',{}).catch(()=>{});
-          }
+          else requestCallIceRestart(call);
         }
       },5000);
     }
@@ -3410,10 +3409,7 @@ async function createCallPeerConnection(){
     if(pc.connectionState === 'connected') startCallDurationTimer(call);
     if(pc.connectionState === 'failed' && activeCall === call && !call.ending){
       if(call.role === 'caller') restartCallIce(call);
-      else if(!call.iceRestartRequested){
-        call.iceRestartRequested = true;
-        sendCallSignal('ice-restart-request',{}).catch(()=>{});
-      }
+      else requestCallIceRestart(call);
     }
     if(pc.connectionState === 'disconnected') setCallStatus('ارتباط ناپایدار شده؛ در حال تلاش برای بازیابی...');
   };
@@ -3508,19 +3504,69 @@ async function createAndSendOffer(){
     setCallStatus('ساخت تماس ناموفق بود: '+error.message);
   }
 }
+function scheduleCallIceRestart(call,delay=1200){
+  if(!call || activeCall !== call || call.ending || call.role !== 'caller' || call.iceRestartTimer) return;
+  call.iceRestartTimer=setTimeout(()=>{
+    call.iceRestartTimer=null;
+    restartCallIce(call);
+  },delay);
+}
+async function requestCallIceRestart(call=activeCall){
+  if(!call || activeCall !== call || call.ending || call.role !== 'callee' ||
+     !call.pc || !callSignalChannel || call.iceRequestTimer) return false;
+  call.iceRequestAttempts=call.iceRequestAttempts||0;
+  if(call.iceRequestAttempts>=6) return false;
+  call.iceRequestAttempts++;
+  try{
+    await sendCallSignal('ice-restart-request',{attempt:call.iceRequestAttempts});
+    setCallStatus('ارتباط ناپایدار است؛ درخواست بازسازی مسیر شبکه ارسال شد...');
+  }catch(error){
+    setCallStatus('ارسال درخواست بازیابی شبکه ناموفق بود: '+(error.message||error));
+  }
+  call.iceRequestTimer=setTimeout(()=>{
+    call.iceRequestTimer=null;
+    if(activeCall===call && !call.ending &&
+       call.pc.iceConnectionState!=='connected' && call.pc.iceConnectionState!=='completed'){
+      requestCallIceRestart(call);
+    }
+  },4000);
+  return true;
+}
 async function restartCallIce(call=activeCall){
   if(!call || activeCall !== call || call.ending || call.role !== 'caller' ||
-     call.iceRestartAttempted || !call.pc || !callSignalChannel ||
-     call.pc.signalingState !== 'stable') return false;
-  call.iceRestartAttempted = true;
+     !call.pc || !callSignalChannel) return false;
+  if(call.iceRestartInProgress) return true;
+  if(call.pc.signalingState!=='stable'){
+    scheduleCallIceRestart(call,1200);
+    return false;
+  }
+  call.iceRestartAttempts=call.iceRestartAttempts||0;
+  if(call.iceRestartAttempts>=6){
+    setCallStatus('بازیابی خودکار مسیر شبکه انجام نشد؛ اتصال شبکه ناپایدار است.');
+    return false;
+  }
+  call.iceRestartAttempts++;
+  call.iceRestartInProgress=true;
   try{
-    setCallStatus('در حال نوسازی مسیر ارتباط از طریق TURN...');
-    const offer = await call.pc.createOffer({iceRestart:true});
+    setCallStatus('در حال بازسازی مسیر شبکه و اتصال دوباره صدا و تصویر...');
+    const offer=await call.pc.createOffer({iceRestart:true});
+    if(activeCall!==call || call.ending) return false;
     await call.pc.setLocalDescription(offer);
     await sendCallSignal('offer',call.pc.localDescription.toJSON());
+    if(call.iceRestartTimer) clearTimeout(call.iceRestartTimer);
+    call.iceRestartTimer=setTimeout(()=>{
+      call.iceRestartTimer=null;
+      if(activeCall===call && !call.ending &&
+         call.pc.iceConnectionState!=='connected' && call.pc.iceConnectionState!=='completed'){
+        call.iceRestartInProgress=false;
+        scheduleCallIceRestart(call,800);
+      }
+    },9000);
     return true;
   }catch(error){
-    setCallStatus('بازیابی مسیر تماس ناموفق بود: '+(error.message || error));
+    call.iceRestartInProgress=false;
+    setCallStatus('بازیابی مسیر تماس ناموفق بود: '+(error.message||error));
+    scheduleCallIceRestart(call,1800);
     return false;
   }
 }
@@ -3600,6 +3646,8 @@ async function finishCall(notifyPeer=true){
     await db.from('call_invitations').delete().eq('id',call.invitationId);
   }
   if(call?.disconnectTimer) clearTimeout(call.disconnectTimer);
+  if(call?.iceRestartTimer) clearTimeout(call.iceRestartTimer);
+  if(call?.iceRequestTimer) clearTimeout(call.iceRequestTimer);
   if(call?.qualityMonitor){ clearInterval(call.qualityMonitor); call.qualityMonitor=null; }
   if(call?.localStream) call.localStream.getTracks().forEach(track=>track.stop());
   if(call?.pc) call.pc.close();
