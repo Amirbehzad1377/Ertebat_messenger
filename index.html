@@ -3218,7 +3218,7 @@ async function prepareCallMedia(type){
 }
 function startCallQualityMonitor(call,pc){
   if(call.qualityMonitor) return;
-  const formatRate = value => Number.isFinite(value) ? (value/1000).toFixed(1)+' kbps' : '—';
+  
   call.qualityMonitor = setInterval(async()=>{
     if(activeCall !== call || call.ending || pc.connectionState === 'closed'){
       clearInterval(call.qualityMonitor); call.qualityMonitor=null; return;
@@ -3267,8 +3267,8 @@ function startCallQualityMonitor(call,pc){
         'شبکه: ICE '+pc.iceConnectionState+' | اتصال '+pc.connectionState,
         'مسیر: '+(selectedPair?(local?.candidateType||'?')+' → '+(remote?.candidateType||'?')+' / '+(local?.protocol||'?'):'هنوز انتخاب نشده'),
         'RTT: '+(Number.isFinite(rtt)?(rtt*1000).toFixed(0)+' ms':'—')+' | Jitter صدا: '+(Number.isFinite(jitter)?(jitter*1000).toFixed(1)+' ms':'—')+' | افت تصویر: '+(videoLoss!==null?(videoLoss*100).toFixed(1)+'%':'—'),
-        'صدای ارسالی: '+(outAudio?formatRate(outAudio.bytes*8/Math.max(1,call.statsElapsed||5)):'—')+' | بسته: '+(outAudio?.packets??0),
-        'صدای دریافتی: '+(inAudio?formatRate(inAudio.bytes*8/Math.max(1,call.statsElapsed||5)):'—')+' | بسته: '+(inAudio?.packets??0)+' | گم‌شده: '+(inAudio?.lost??0),
+        'صدای ارسالی: '+(outAudio?outAudio.bytes+' بایت':'—')+' | بسته: '+(outAudio?.packets??0),
+        'صدای دریافتی: '+(inAudio?inAudio.bytes+' بایت':'—')+' | بسته: '+(inAudio?.packets??0)+' | گم‌شده: '+(inAudio?.lost??0),
         'تصویر ارسالی: '+(outVideo?(outVideo.frames??0)+' فریم':'—')+' | تصویر دریافتی: '+(inVideo?(inVideo.frames??0)+' فریم':'—'),
         'میکروفون محلی: '+trackState(call.localStream?.getAudioTracks()[0])+' | دوربین محلی: '+trackState(call.localStream?.getVideoTracks()[0]),
         'صدای مخاطب: '+trackState(call.remoteStream?.getAudioTracks()[0])+' | تصویر مخاطب: '+trackState(call.remoteStream?.getVideoTracks()[0])
