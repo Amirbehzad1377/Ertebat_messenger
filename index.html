@@ -765,7 +765,8 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
     <div id="callStatus" class="call-status">در حال آماده‌سازی تماس...</div>
     <img id="audioCallAvatar" class="call-audio-profile" alt="عکس پروفایل مخاطب">
     <div id="callVideos" class="call-videos">
-      <video id="remoteCallVideo" autoplay playsinline role="button" tabindex="0" aria-label="تصویر مخاطب؛ برای بزرگ‌کردن لمس کنید" title="برای بزرگ‌کردن لمس کنید"></video>
+      <video id="remoteCallVideo" autoplay playsinline muted role="button" tabindex="0" aria-label="تصویر مخاطب؛ برای بزرگ‌کردن لمس کنید" title="برای بزرگ‌کردن لمس کنید"></video>
+    <audio id="remoteCallAudio" autoplay playsinline></audio>
       <video id="localCallVideo" autoplay playsinline muted role="button" tabindex="0" aria-label="تصویر شما؛ برای بزرگ‌کردن لمس کنید" title="برای بزرگ‌کردن لمس کنید" class="call-video-small"></video>
     </div>
     <div id="callControls" class="call-controls">
@@ -799,7 +800,7 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.5';
+const APP_VERSION = '1.0.6';
 
 function compareAppVersions(first,second){
   const a = String(first).split('.').map(value=>Number.parseInt(value,10) || 0);
@@ -2935,11 +2936,11 @@ function listenMessages(){
 let callRingInterval = null;
 let callRingContext = null;
 let callRingOscillators = [];
+let callRingGeneration = 0;
 function stopCallRingtone(){
+  callRingGeneration++;
   if(callRingInterval){ clearInterval(callRingInterval); callRingInterval=null; }
-  callRingOscillators.forEach(oscillator=>{
-    try{ oscillator.stop(); }catch(e){}
-  });
+  callRingOscillators.forEach(oscillator=>{ try{ oscillator.stop(); }catch(e){} });
   callRingOscillators = [];
   if(callRingContext){
     const context = callRingContext;
@@ -2949,38 +2950,39 @@ function stopCallRingtone(){
 }
 async function startCallRingtone(){
   stopCallRingtone();
+  const generation = callRingGeneration;
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if(!AudioContextClass) return;
   try{
-    callRingContext = new AudioContextClass();
-    await callRingContext.resume();
+    const context = new AudioContextClass();
+    callRingContext = context;
+    await context.resume();
+    if(generation !== callRingGeneration || callRingContext !== context){
+      try{ await context.close(); }catch(e){}
+      return;
+    }
     const ringOnce = ()=>{
-      if(!callRingContext || callRingContext.state !== 'running') return;
-      const now = callRingContext.currentTime;
-      const gain = callRingContext.createGain();
+      if(generation !== callRingGeneration || callRingContext !== context || context.state !== 'running') return;
+      const now = context.currentTime;
+      const gain = context.createGain();
       gain.gain.setValueAtTime(0.0001,now);
       gain.gain.linearRampToValueAtTime(0.12,now+0.04);
       gain.gain.setValueAtTime(0.12,now+0.48);
       gain.gain.exponentialRampToValueAtTime(0.0001,now+0.62);
-      gain.connect(callRingContext.destination);
+      gain.connect(context.destination);
       [440,480].forEach(frequency=>{
-        const oscillator = callRingContext.createOscillator();
-        oscillator.type = 'sine';
-        oscillator.frequency.value = frequency;
-        oscillator.connect(gain);
-        oscillator.start(now);
-        oscillator.stop(now+0.64);
+        const oscillator = context.createOscillator();
+        oscillator.type = 'sine'; oscillator.frequency.value = frequency;
+        oscillator.connect(gain); oscillator.start(now); oscillator.stop(now+0.64);
         callRingOscillators.push(oscillator);
-        oscillator.onended = ()=>{
-          callRingOscillators = callRingOscillators.filter(item=>item !== oscillator);
-        };
+        oscillator.onended = ()=>{ callRingOscillators = callRingOscillators.filter(item=>item !== oscillator); };
       });
     };
     ringOnce();
-    callRingInterval = setInterval(ringOnce,1800);
+    if(generation === callRingGeneration && callRingContext === context) callRingInterval = setInterval(ringOnce,1800);
   }catch(error){
     console.warn('پخش زنگ تماس ممکن نشد:',error);
-    stopCallRingtone();
+    if(generation === callRingGeneration) stopCallRingtone();
   }
 }
 
@@ -3040,23 +3042,28 @@ function setCallControls({accept=false,reject=false,hangup=false,mute=false,spea
   $('flipCameraCallButton').classList.toggle('hidden',!camera);
 }
 async function pollIncomingInvitations(){
-  if(!currentUser || activeCall || incomingCall || callInvitePollBusy) return;
+  if(!currentUser || callInvitePollBusy) return;
   callInvitePollBusy = true;
   try{
-    const cutoff = new Date(Date.now()-90000).toISOString();
-    const {data,error} = await db.from('call_invitations')
-      .select('id,caller_id,receiver_id,call_type,status,created_at')
-      .eq('receiver_id',currentUser.id).eq('status','pending')
-      .gte('created_at',cutoff).order('created_at',{ascending:false}).limit(5);
-    if(error) throw error;
-    for(const invite of (data || [])){
-      if(!activeCall && !incomingCall) await handleIncomingInvitation(invite);
+    // Realtime UPDATE may be missed on mobile networks; reconcile outgoing call state.
+    const outgoing = activeCall;
+    if(outgoing && outgoing.role === 'caller' && outgoing.invitationId && !outgoing.ending){
+      const {data,error} = await db.from('call_invitations').select('id,status').eq('id',outgoing.invitationId).maybeSingle();
+      if(error) throw error;
+      if(data && activeCall === outgoing && data.status !== 'pending') await handleOutgoingInvitationUpdate(data);
+    }
+    if(!activeCall && !incomingCall){
+      const cutoff = new Date(Date.now()-90000).toISOString();
+      const {data,error} = await db.from('call_invitations')
+        .select('id,caller_id,receiver_id,call_type,status,created_at')
+        .eq('receiver_id',currentUser.id).eq('status','pending')
+        .gte('created_at',cutoff).order('created_at',{ascending:false}).limit(5);
+      if(error) throw error;
+      for(const invite of (data || [])) if(!activeCall && !incomingCall) await handleIncomingInvitation(invite);
     }
   }catch(error){
-    console.warn('بررسی پشتیبان تماس ورودی ناموفق بود:',error);
-  }finally{
-    callInvitePollBusy = false;
-  }
+    console.warn('بررسی پشتیبان وضعیت تماس ناموفق بود:',error);
+  }finally{ callInvitePollBusy = false; }
 }
 async function watchCallInvitations(){
   if(callInvitePollTimer){ clearInterval(callInvitePollTimer); callInvitePollTimer = null; }
@@ -3228,30 +3235,41 @@ async function createCallPeerConnection(){
   call.localStream.getTracks().forEach(track=>pc.addTrack(track,call.localStream));
   pc.ontrack = async event=>{
     const remoteVideo = $('remoteCallVideo');
+    const remoteAudio = $('remoteCallAudio');
     let stream = event.streams && event.streams[0];
-    if(stream){
-      call.remoteStream = stream;
-    }else{
+    if(stream){ call.remoteStream = stream; }
+    else{
       call.remoteStream = call.remoteStream || new MediaStream();
       if(!call.remoteStream.getTracks().some(track=>track.id === event.track.id)) call.remoteStream.addTrack(event.track);
       stream = call.remoteStream;
     }
-    remoteVideo.srcObject = stream;
-    remoteVideo.autoplay = true;
-    remoteVideo.muted = false;
-    remoteVideo.defaultMuted = false;
-    remoteVideo.volume = callSpeakerLow ? 0.35 : 1;
-    remoteVideo.playsInline = true;
-    updateCallSpeakerButton();
-    try{
-      const playResult = remoteVideo.play();
-      if(playResult && typeof playResult.then === 'function') await playResult;
-      setCallStatus('رسانه مخاطب دریافت شد؛ در حال تکمیل تماس...');
-    }catch(error){
-      console.warn('پخش رسانه مخاطب ناموفق بود:',error);
-      setCallStatus('رسانه دریافت شد؛ برای فعال‌شدن صدای مخاطب یک‌بار روی صفحه تماس بزنید.');
+    if(event.track.kind === 'audio'){
+      // Keep audio independent from the video element: Android WebViews can render video
+      // while silently failing to output the audio track from a combined video element.
+      const audioStream = new MediaStream([event.track]);
+      remoteAudio.srcObject = audioStream;
+      remoteAudio.autoplay = true;
+      remoteAudio.muted = false;
+      remoteAudio.volume = callSpeakerLow ? 0.35 : 1;
+      remoteAudio.playsInline = true;
+      const playRemoteAudio = async()=>{
+        try{ await remoteAudio.play(); setCallStatus('صدای مخاطب دریافت شد؛ تماس در حال برقراری است...'); }
+        catch(error){
+          console.warn('پخش صدای مستقل مخاطب ناموفق بود:',error);
+          setCallStatus('صدای مخاطب دریافت شد؛ برای فعال‌شدن صدا روی صفحه تماس لمس کنید.');
+        }
+      };
+      event.track.onunmute = playRemoteAudio;
+      if(event.track.readyState === 'live') await playRemoteAudio();
+    }else if(event.track.kind === 'video'){
+      remoteVideo.srcObject = stream;
+      remoteVideo.autoplay = true;
+      remoteVideo.muted = true;
+      remoteVideo.playsInline = true;
+      try{ await remoteVideo.play(); }
+      catch(error){ console.warn('پخش تصویر مخاطب ناموفق بود:',error); }
     }
-    event.track.onunmute = ()=>remoteVideo.play().catch(()=>{});
+    updateCallSpeakerButton();
   };
   pc.onicecandidate = event=>{
     if(event.candidate && callSignalChannel && activeCall === call){
@@ -3507,6 +3525,8 @@ async function finishCall(notifyPeer=true){
   }
   $('localCallVideo').srcObject = null;
   $('remoteCallVideo').srcObject = null;
+  $('remoteCallAudio').pause();
+  $('remoteCallAudio').srcObject = null;
   $('callOverlay').classList.add('hidden');
   if(callWatchChannel && currentUser) watchCallInvitations();
 }
@@ -3553,17 +3573,13 @@ function updateCallSpeakerButton(){
   button.classList.toggle('muted-control',callSpeakerLow);
 }
 function toggleCallSpeaker(){
-  const remoteVideo = $('remoteCallVideo');
-  if(!remoteVideo) return;
-  // Use the native media element volume on Android/iOS WebViews.
-  // Avoid inserting a WebAudio node into the live call audio path.
-  remoteVideo.muted = false;
+  const remoteAudio = $('remoteCallAudio');
+  if(!remoteAudio) return;
   callSpeakerLow = !callSpeakerLow;
-  remoteVideo.volume = callSpeakerLow ? 0.35 : 1;
+  remoteAudio.muted = false;
+  remoteAudio.volume = callSpeakerLow ? 0.35 : 1;
   updateCallSpeakerButton();
-  remoteVideo.play().catch(error=>{
-    console.warn('پخش صدای تماس ناموفق بود:',error);
-  });
+  if(remoteAudio.srcObject) remoteAudio.play().catch(error=>console.warn('پخش صدای تماس ناموفق بود:',error));
 }
 async function toggleCallCamera(){
   const track = activeCall?.localStream?.getVideoTracks()[0];
