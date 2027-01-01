@@ -821,7 +821,7 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.14';
+const APP_VERSION = '1.0.15';
 
 async function refreshVersionPanel(){
   const installed = $('installedAppVersion');
@@ -1121,31 +1121,10 @@ function setupAppNavigation(){
   if(initialButton) initialButton.click();
 }
 
-async function showFirstWelcomeMessage(){
-  if(!currentUser) return;
-  try{
-    const {data,error}=await db.from('profiles')
-      .update({welcome_message_seen:true})
-      .eq('id',currentUser.id)
-      .eq('welcome_message_seen',false)
-      .select('id')
-      .maybeSingle();
-    if(error){
-      console.error('Welcome message could not be marked as seen:',error);
-      return;
-    }
-    if(data){
-      status('پیام سازنده ارتباط: به ارتباط خوش آمدید! از اینکه به جمع ما پیوستید خوشحالیم. امیدواریم تجربه‌ای خوب، امن و لذت‌بخش از گفت‌وگو داشته باشید.\n\nلطفاً از بخش «درباره ارتباط» مشکلات، پیشنهادها و نظرات خود را با ما در میان بگذارید و با همکاری‌تان در بهبود و ارتقای پیام‌رسان ارتباط سهیم باشید. همراهی شما به بهتر شدن ارتباط کمک می‌کند.\n\nبا احترام، امیر محمدی');
-    }
-  }catch(error){
-    console.error('Welcome message error:',error);
-  }
-}
 
 function showApp(user){
   setupAppNavigation();
   currentUser = user;
-  showFirstWelcomeMessage();
   startPresence();
   $('auth').classList.add('hidden');
   $('passwordRecovery').classList.add('hidden');
