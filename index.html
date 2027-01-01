@@ -805,7 +805,7 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.11';
+const APP_VERSION = '1.0.12';
 
 function compareAppVersions(first,second){
   const a = String(first).split('.').map(value=>Number.parseInt(value,10) || 0);
@@ -918,7 +918,7 @@ let pendingIceCandidates = [];
 let callAudioContext = null;
 let callAudioSource = null;
 let callAudioGain = null;
-let callSpeakerLow = true;
+let callSpeakerLow = false;
 let callDurationInterval = null;
 
 const defaultAvatar =
@@ -3214,7 +3214,7 @@ async function prepareCallMedia(type){
     const audioStream = await requestMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false},'میکروفون');
     audioStream.getAudioTracks().forEach(track=>stream.addTrack(track));
     if(type === 'video'){
-      const videoStream = await requestMedia({audio:false,video:{width:{ideal:640,max:640},height:{ideal:480,max:480},frameRate:{ideal:20,max:24}}},'دوربین');
+      const videoStream = await requestMedia({audio:false,video:{width:{ideal:640,max:640},height:{ideal:480,max:480},frameRate:{ideal:24,max:24}}},'دوربین');
       videoStream.getVideoTracks().forEach(track=>stream.addTrack(track));
       videoStream.getAudioTracks().forEach(track=>track.stop());
       if(!stream.getVideoTracks().length) throw new Error('دوربین جریان تصویری برنگرداند.');
@@ -3283,7 +3283,7 @@ function startCallQualityMonitor(call,pc){
       if(videoSender && videoLoss !== null){
         const parameters = videoSender.getParameters();
         if(parameters.encodings?.length){
-          const targetBitrate = videoLoss > 0.12 ? 280000 : videoLoss > 0.05 ? 420000 : 650000;
+          const targetBitrate = videoLoss > 0.12 ? 350000 : videoLoss > 0.05 ? 650000 : 1000000;
           const targetScale = videoLoss > 0.12 ? 2 : videoLoss > 0.05 ? 1.5 : 1;
           const encoding = parameters.encodings[0];
           const changed = encoding.maxBitrate !== targetBitrate || encoding.scaleResolutionDownBy !== targetScale;
@@ -3334,11 +3334,11 @@ async function createCallPeerConnection(){
       const parameters = sender.getParameters();
       if(!parameters.encodings || !parameters.encodings.length) parameters.encodings = [{}];
       if(track.kind === 'video'){
-        parameters.encodings[0].maxBitrate = 650000;
-        parameters.encodings[0].maxFramerate = 20;
+        parameters.encodings[0].maxBitrate = 1000000;
+        parameters.encodings[0].maxFramerate = 24;
         parameters.degradationPreference = 'maintain-framerate';
       }else if(track.kind === 'audio'){
-        parameters.encodings[0].maxBitrate = 48000;
+        parameters.encodings[0].maxBitrate = 64000;
       }
       sender.setParameters(parameters).catch(error=>console.warn('تنظیم کیفیت فرستنده ناموفق بود:',error));
     }catch(error){ console.warn('تنظیم پارامتر رسانه ناموفق بود:',error); }
