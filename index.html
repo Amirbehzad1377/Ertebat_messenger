@@ -805,7 +805,7 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.10';
+const APP_VERSION = '1.0.11';
 
 function compareAppVersions(first,second){
   const a = String(first).split('.').map(value=>Number.parseInt(value,10) || 0);
@@ -824,6 +824,17 @@ async function checkForAppUpdate(){
     const release = await response.json();
     if(!release.version || compareAppVersions(release.version,APP_VERSION) <= 0) return;
 
+    // پس از انتخاب «بروزرسانی»، همین نسخه دیگر نمایش داده نشود.
+    // با انتشار نسخه بالاتر، اعلان دوباره فعال می‌شود.
+    let dismissedVersion = '';
+    try{
+      dismissedVersion = localStorage.getItem('ertebat_update_dismissed_version') || '';
+    }catch(error){
+      console.warn('Could not read update preference:',error);
+    }
+    if(dismissedVersion && compareAppVersions(dismissedVersion,release.version) >= 0) return;
+
+    $('appUpdateOverlay').dataset.releaseVersion = String(release.version);
     $('appUpdateVersion').textContent = 'نسخه ' + release.version;
     const notes = $('appUpdateNotes');
     notes.replaceChildren();
@@ -921,6 +932,13 @@ function status(message){
 $('appUpdateNow').onclick = async()=>{
   const overlay = $('appUpdateOverlay');
   const button = $('appUpdateNow');
+  const releaseVersion = overlay.dataset.releaseVersion || $('appUpdateVersion').textContent.replace(/^نسخه\\s*/,'').trim();
+  // انتخاب بروزرسانی برای این نسخه ذخیره می‌شود تا اعلان تکرار نشود.
+  try{
+    if(releaseVersion) localStorage.setItem('ertebat_update_dismissed_version',releaseVersion);
+  }catch(error){
+    console.warn('Could not save update preference:',error);
+  }
   overlay.classList.add('hidden');
   button.disabled = true;
   button.textContent = 'در حال بروزرسانی...';
