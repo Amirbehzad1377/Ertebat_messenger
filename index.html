@@ -799,7 +799,7 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.4';
+const APP_VERSION = '1.0.5';
 
 function compareAppVersions(first,second){
   const a = String(first).split('.').map(value=>Number.parseInt(value,10) || 0);
