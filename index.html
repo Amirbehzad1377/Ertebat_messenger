@@ -167,6 +167,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 @media(max-width:420px){.call-videos{height:min(58vh,380px);min-height:200px}.call-videos video.call-video-small{width:34%;height:25%}.call-actions button{width:38px;height:38px}}
 
 
+.favorite-delete-action{position:absolute;inset:auto -5px -5px auto;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:2px solid #172b3b;border-radius:50%;background:#a93232;color:#fff;box-shadow:0 3px 10px #0008;z-index:4;cursor:pointer}.favorite-delete-action.hidden{display:none!important}.favorite-delete-action svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#favoriteContacts .favorite-contact-circle{position:relative;overflow:visible;touch-action:pan-y}
 /* Ertebat modern messenger layout */
 body:has(#app:not(.hidden))>header{display:none}
 main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
@@ -1526,7 +1527,54 @@ function renderFavoriteContacts(){
     name.textContent = profile.display_name || 'کاربر ارتباط';
     avatarWrap.append(avatar,star);
     item.append(avatarWrap,name);
-    item.addEventListener('click',()=>openChat(profile));
+    let favoriteLongPressTimer = null;
+    let favoriteLongPressTriggered = false;
+    const deleteButton = document.createElement('span');
+    deleteButton.className = 'favorite-delete-action hidden';
+    deleteButton.setAttribute('role','button');
+    deleteButton.setAttribute('tabindex','0');
+    deleteButton.setAttribute('aria-label','حذف مخاطب');
+    deleteButton.title = 'حذف مخاطب';
+    deleteButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>';
+    avatarWrap.append(deleteButton);
+    const revealDelete = ()=>{
+      favoriteLongPressTriggered = true;
+      container.querySelectorAll('.favorite-delete-action').forEach(el=>el.classList.add('hidden'));
+      deleteButton.classList.remove('hidden');
+    };
+    item.addEventListener('pointerdown',event=>{
+      if(event.target.closest('.favorite-delete-action')) return;
+      favoriteLongPressTriggered = false;
+      clearTimeout(favoriteLongPressTimer);
+      favoriteLongPressTimer = setTimeout(revealDelete,550);
+    });
+    ['pointerup','pointerleave','pointercancel'].forEach(type=>
+      item.addEventListener(type,()=>clearTimeout(favoriteLongPressTimer)));
+    item.addEventListener('contextmenu',event=>{
+      event.preventDefault();
+      revealDelete();
+    });
+    deleteButton.addEventListener('click',async event=>{
+      event.preventDefault();
+      event.stopPropagation();
+      deleteButton.classList.add('hidden');
+      await toggleFavoriteContact(profile,true);
+    });
+    deleteButton.addEventListener('keydown',event=>{
+      if(event.key==='Enter' || event.key===' '){
+        event.preventDefault();
+        deleteButton.click();
+      }
+    });
+    item.addEventListener('click',event=>{
+      if(favoriteLongPressTriggered || event.target.closest('.favorite-delete-action')){
+        event.preventDefault();
+        event.stopPropagation();
+        favoriteLongPressTriggered = false;
+        return;
+      }
+      openChat(profile);
+    });
     container.append(item);
   });
 }
