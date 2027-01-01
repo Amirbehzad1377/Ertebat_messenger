@@ -598,6 +598,16 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg><span>ویرایش عکس پروفایل</span>
 </button>
 </div>
+<button id="openVersionPanel" class="secondary" type="button" aria-expanded="false" aria-controls="appVersionPanel" style="width:100%;min-height:52px;display:flex;align-items:center;justify-content:space-between;margin:14px 0 4px;padding:12px 16px;border:1px solid rgba(214,173,80,.48);border-radius:14px;background:linear-gradient(110deg,#24465d,#183247);color:#f4d58c;font-weight:600">
+  <span>نسخه برنامه</span><span aria-hidden="true">›</span>
+</button>
+<div class="about-contact-note hidden" id="appVersionPanel" style="margin:10px 0;padding:14px;border-radius:14px">
+  <h4 style="margin:0 0 10px">اطلاعات نسخه</h4>
+  <p>نسخه نصب‌شده: <strong id="installedAppVersion">1.0.16</strong></p>
+  <p>آخرین نسخه: <strong id="latestAppVersion">در حال بررسی...</strong></p>
+  <p id="appVersionStatus" aria-live="polite">برای دریافت اطلاعات نسخه، بررسی را بزنید.</p>
+  <button id="checkAppVersion" class="secondary" type="button">بررسی آخرین نسخه</button>
+</div>
 <input id="nameInput" class="profile-name-input hidden" placeholder="نام کاربری جدید" aria-label="نام کاربری جدید">
 <input id="photo" type="file" accept="image/*" class="hidden">
 <button id="saveProfile" class="hidden" type="button">ذخیره تغییرات</button>
@@ -608,13 +618,6 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 
 <div class="panel" id="aboutPanel">
   <h3>درباره ارتباط</h3>
-  <div class="about-contact-note" id="appVersionPanel" style="margin:14px 0;padding:14px;border-radius:14px">
-    <h4 style="margin:0 0 10px">نسخه برنامه</h4>
-    <p>نسخه نصب‌شده: <strong id="installedAppVersion">1.0.13</strong></p>
-    <p>آخرین نسخه: <strong id="latestAppVersion">در حال بررسی...</strong></p>
-    <p id="appVersionStatus" aria-live="polite">در حال دریافت اطلاعات نسخه...</p>
-    <button id="checkAppVersion" class="secondary" type="button">بررسی آخرین نسخه</button>
-  </div>
   <p>ارتباط برای نزدیک‌تر کردن آدم‌ها و آسان‌تر کردن گفت‌وگوها ساخته شده است.</p>
   <p>اگر با هرگونه مشکل روبه‌رو شدید یا پیشنهادی برای بهتر شدن برنامه دارید، خوشحال می‌شویم آن را با ما در میان بگذارید. همراهی شما به ارتقای کیفیت و بهتر شدن ارتباط کمک می‌کند.</p>
   <div class="about-contact-note">
@@ -821,7 +824,7 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.16';
+const APP_VERSION = '1.0.17';
 
 async function refreshVersionPanel(){
   const installed = $('installedAppVersion');
@@ -1101,6 +1104,18 @@ function setupAppNavigation(){
         const target=action==='about'?'aboutPanel':'profilePanel';
         setTimeout(()=>$(target)?.scrollIntoView({behavior:'smooth',block:'start'}),80);
       });
+    });
+  }
+  const openVersionPanel=$('openVersionPanel');
+  const appVersionPanel=$('appVersionPanel');
+  if(openVersionPanel && appVersionPanel && !openVersionPanel.dataset.bound){
+    openVersionPanel.dataset.bound='1';
+    openVersionPanel.addEventListener('click',()=>{
+      const willOpen=appVersionPanel.classList.contains('hidden');
+      appVersionPanel.classList.toggle('hidden',!willOpen);
+      openVersionPanel.setAttribute('aria-expanded',willOpen?'true':'false');
+      openVersionPanel.querySelector('span:last-child').textContent=willOpen?'⌄':'›';
+      if(willOpen) refreshVersionPanel();
     });
   }
   const profileShortcut=$('profileShortcut');
