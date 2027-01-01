@@ -821,7 +821,7 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.15';
+const APP_VERSION = '1.0.16';
 
 async function refreshVersionPanel(){
   const installed = $('installedAppVersion');
@@ -1880,6 +1880,14 @@ function renderUsers(){
   $('loadMoreUsers').classList.toggle('hidden',!userSearchHasMore);
 }
 
+const ERTEBAT_OFFICIAL_ACCOUNT_ID = '7a880aed-6444-4053-b23f-2e7e178f68e4';
+const ERTEBAT_WELCOME_PREFIX = 'سلام و خوش آمدید! 🌟';
+
+function isErtebatWelcomeMessage(message){
+  return !!message && message.sender_id === ERTEBAT_OFFICIAL_ACCOUNT_ID &&
+    String(message.content || '').startsWith(ERTEBAT_WELCOME_PREFIX);
+}
+
 async function loadRecentChats(){
   if(!currentUser) return;
 
@@ -1977,11 +1985,11 @@ async function loadRecentChats(){
       info.className = 'recent-chat-main';
 
       const name = document.createElement('strong');
-      name.textContent = peer.display_name || 'کاربر ارتباط';
+      name.textContent = id === ERTEBAT_OFFICIAL_ACCOUNT_ID ? 'ارتباط' : (peer.display_name || 'کاربر ارتباط');
 
       const detail = document.createElement('small');
       const preview = String(msg.content || '');
-      item.dataset.search = ((peer.display_name || 'کاربر ارتباط') + ' ' + messagePreviewText(preview)).toLowerCase();
+      item.dataset.search = ((id === ERTEBAT_OFFICIAL_ACCOUNT_ID ? 'ارتباط' : (peer.display_name || 'کاربر ارتباط')) + ' ' + messagePreviewText(preview)).toLowerCase();
       detail.textContent = messagePreviewText(preview);
 
       info.append(name,detail);
@@ -2031,7 +2039,7 @@ function openChat(peer){
   $('chatPeerAvatar').src = peer.avatar_url || defaultAvatar;
   $('chatPeerAvatar').alt = peer.display_name || 'تصویر پروفایل';
   $('chatPeerAvatar').classList.remove('group-avatar');
-  $('chatTitle').textContent = peer.display_name || 'کاربر ارتباط';
+  $('chatTitle').textContent = peer.id === ERTEBAT_OFFICIAL_ACCOUNT_ID ? 'ارتباط' : (peer.display_name || 'کاربر ارتباط');
 
   $('conversation').classList.add('hidden');
   $('chatArea').classList.remove('hidden');
@@ -2221,6 +2229,10 @@ function startReplyToSelected(){
     cancelEdit();
     $('message').value = '';
   }
+  if(isErtebatWelcomeMessage(message)){
+    status('این پیام رسمی ارتباط است و امکان پاسخ به آن وجود ندارد.');
+    return;
+  }
   replyingTo = message;
   $('replyPreviewText').textContent = 'پاسخ به: ' + messagePreviewText(message.content);
   $('replyPreview').classList.remove('hidden');
@@ -2399,6 +2411,7 @@ async function unpinActivePinnedMessage(){
 
 function showMessageMenu(message,x,y){
   selectedMessage = message;
+  const isOfficialWelcome = isErtebatWelcomeMessage(message);
   $('pinMessage').classList.toggle('hidden',!!message.is_deleted || message.content === 'DELETED_FOR_EVERYONE');
   const isGroupMessage = !!message.is_group;
   const canDeleteForEveryone = isGroupMessage
@@ -2411,7 +2424,7 @@ function showMessageMenu(message,x,y){
     !message.is_deleted;
   $('editMessage').classList.toggle('hidden',!isPlainOwnText);
   ['replyMessage','openReactionPicker','forwardMessage','copyMessage','shareMessage']
-    .forEach(id=>$(id).classList.toggle('hidden',isGroupMessage));
+    .forEach(id=>$(id).classList.toggle('hidden',isGroupMessage || (isOfficialWelcome && id === 'replyMessage')));
   const menu = $('messageMenu');
   menu.classList.remove('hidden');
   const left = Math.max(8,Math.min(x,window.innerWidth-menu.offsetWidth-8));
