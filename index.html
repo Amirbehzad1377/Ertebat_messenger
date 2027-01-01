@@ -603,7 +603,7 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 </button>
 <div class="about-contact-note hidden" id="appVersionPanel" style="margin:10px 0;padding:14px;border-radius:14px">
   <h4 style="margin:0 0 10px">اطلاعات نسخه</h4>
-  <p>نسخه نصب‌شده: <strong id="installedAppVersion">1.0.16</strong></p>
+  <p>نسخه نصب‌شده: <strong id="installedAppVersion">1.0.18</strong></p>
   <p>آخرین نسخه: <strong id="latestAppVersion">در حال بررسی...</strong></p>
   <p id="appVersionStatus" aria-live="polite">برای دریافت اطلاعات نسخه، بررسی را بزنید.</p>
   <button id="checkAppVersion" class="secondary" type="button">بررسی آخرین نسخه</button>
@@ -1377,14 +1377,14 @@ async function ensureProfilesLoaded(ids){
 }
 
 async function searchProfiles(query,limit=40,offset=0){
-  let request = db.from('profiles')
+  const term = String(query || '').trim();
+  if(!term) return [];
+  const {data,error} = await db.from('profiles')
     .select('id,display_name,avatar_url,last_seen')
     .neq('id',currentUser.id)
+    .eq('display_name',term)
     .order('display_name')
     .range(offset,offset+limit-1);
-  const term = String(query || '').trim();
-  if(term) request = request.ilike('display_name','%'+term+'%');
-  const {data,error} = await request;
   if(error) throw error;
   cacheProfiles(data);
   return data || [];
@@ -1393,18 +1393,28 @@ async function searchProfiles(query,limit=40,offset=0){
 async function loadUsers(query=$('search').value,append=false){
   if(!currentUser) return;
   const requestId = ++userSearchRequest;
-  const offset = append ? profiles.length : 0;
+  const term = String(query || '').trim();
   $('loadMoreUsers').disabled = true;
-  if(!append) userSearchHasMore = false;
+  userSearchHasMore = false;
+
+  if(!term){
+    profiles = [];
+    renderUsers();
+    $('loadMoreUsers').classList.add('hidden');
+    $('loadMoreUsers').disabled = false;
+    if(!favoriteContactsLoaded) await loadFavoriteContacts();
+    return;
+  }
+
   try{
-    const rows = await searchProfiles(query,40,offset);
+    const rows = await searchProfiles(term,40,append ? profiles.length : 0);
     if(requestId !== userSearchRequest || !currentUser) return;
     profiles = append ? profiles.concat(rows) : rows;
     userSearchHasMore = rows.length === 40;
     renderUsers();
     if(!favoriteContactsLoaded) await loadFavoriteContacts();
   }catch(error){
-    if(requestId === userSearchRequest) status('خطا در دریافت کاربران: '+error.message);
+    if(requestId === userSearchRequest) status('خطا در جست‌وجوی کاربر: '+error.message);
   }finally{
     if(requestId === userSearchRequest) $('loadMoreUsers').disabled = false;
   }
@@ -1887,7 +1897,7 @@ function renderUsers(){
   const favoriteIds = new Set(favoriteContacts.map(p=>p.id));
   $('users').replaceChildren();
   if(!profiles.length){
-    $('users').innerHTML = '<p class="empty">کاربری با این نام پیدا نشد.</p>';
+    $('users').innerHTML = '<p class="empty">برای یافتن کاربر، نام کاربری دقیق او را جست‌وجو کنید.</p>';
     $('loadMoreUsers').classList.add('hidden');
     return;
   }
