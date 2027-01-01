@@ -599,6 +599,13 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
 
 <div class="panel" id="aboutPanel">
   <h3>درباره ارتباط</h3>
+  <div class="about-contact-note" id="appVersionPanel" style="margin:14px 0;padding:14px;border-radius:14px">
+    <h4 style="margin:0 0 10px">نسخه برنامه</h4>
+    <p>نسخه نصب‌شده: <strong id="installedAppVersion">1.0.13</strong></p>
+    <p>آخرین نسخه: <strong id="latestAppVersion">در حال بررسی...</strong></p>
+    <p id="appVersionStatus" aria-live="polite">در حال دریافت اطلاعات نسخه...</p>
+    <button id="checkAppVersion" class="secondary" type="button">بررسی آخرین نسخه</button>
+  </div>
   <p>ارتباط برای نزدیک‌تر کردن آدم‌ها و آسان‌تر کردن گفت‌وگوها ساخته شده است.</p>
   <p>اگر با هرگونه مشکل روبه‌رو شدید یا پیشنهادی برای بهتر شدن برنامه دارید، خوشحال می‌شویم آن را با ما در میان بگذارید. همراهی شما به ارتقای کیفیت و بهتر شدن ارتباط کمک می‌کند.</p>
   <div class="about-contact-note">
@@ -805,8 +812,33 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.12';
+const APP_VERSION = '1.0.13';
 
+async function refreshVersionPanel(){
+  const installed = $('installedAppVersion');
+  const latest = $('latestAppVersion');
+  const message = $('appVersionStatus');
+  if(!installed || !latest || !message) return;
+  installed.textContent = APP_VERSION;
+  message.textContent = 'در حال بررسی آخرین نسخه...';
+  try{
+    const response = await fetch('./version.json?version_check=' + Date.now(),{cache:'no-store'});
+    if(!response.ok) throw new Error('دریافت اطلاعات نسخه ناموفق بود ('+response.status+')');
+    const release = await response.json();
+    if(!release.version) throw new Error('شماره نسخه منتشرشده پیدا نشد.');
+    latest.textContent = String(release.version);
+    const comparison = compareAppVersions(release.version,APP_VERSION);
+    message.textContent = comparison > 0
+      ? 'نسخه جدید آماده است؛ برنامه را بروزرسانی کنید.'
+      : comparison === 0
+        ? 'برنامه شما به‌روز است.'
+        : 'نسخه نصب‌شده از اطلاعات انتشار جدیدتر است.';
+  }catch(error){
+    latest.textContent = 'نامشخص';
+    message.textContent = 'بررسی نسخه انجام نشد؛ اتصال اینترنت را بررسی کنید.';
+    console.warn('Version panel check failed:',error);
+  }
+}
 function compareAppVersions(first,second){
   const a = String(first).split('.').map(value=>Number.parseInt(value,10) || 0);
   const b = String(second).split('.').map(value=>Number.parseInt(value,10) || 0);
@@ -4470,6 +4502,8 @@ db.auth.onAuthStateChange((event,session)=>{
 });
 
 const recoveryFromUrl = new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery';
+refreshVersionPanel();
+$('checkAppVersion')?.addEventListener('click',refreshVersionPanel);
 checkForAppUpdate();
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState === 'visible') checkForAppUpdate();
