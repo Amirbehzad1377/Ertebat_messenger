@@ -1467,8 +1467,8 @@ function makeContactRow(p,isFavorite){
   const action = document.createElement('button');
   action.type = 'button';
   action.className = 'contact-action ' + (isFavorite ? 'danger' : 'secondary');
-  action.textContent = isFavorite ? 'حذف' : '☆ افزودن';
-  action.title = isFavorite ? 'حذف از مخاطبین موردعلاقه' : 'افزودن به مخاطبین موردعلاقه';
+  action.textContent = isFavorite ? 'حذف از مخاطبین' : '＋ افزودن به مخاطبین';
+  action.title = isFavorite ? 'حذف از مخاطبین' : 'افزودن این کاربر به مخاطبین';
   action.addEventListener('click',async event=>{
     event.stopPropagation();
     await toggleFavoriteContact(p,isFavorite);
@@ -1520,10 +1520,10 @@ async function toggleFavoriteContact(profile,isFavorite){
     if(error){ status('حذف مخاطب ناموفق بود: '+error.message); return; }
     status('از مخاطبین موردعلاقه حذف شد.');
   }else{
-    const {error} = await db.from('contacts').insert({
+    const {error} = await db.from('contacts').upsert({
       owner_id:currentUser.id,
       contact_user_id:profile.id
-    });
+    },{onConflict:'owner_id,contact_user_id',ignoreDuplicates:true});
     if(error){ status('افزودن مخاطب ناموفق بود: '+error.message); return; }
     status('به مخاطبین موردعلاقه اضافه شد.');
   }
