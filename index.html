@@ -826,10 +826,19 @@ const SUPABASE_URL =
 const SUPABASE_KEY =
 'sb_publishable_eAQbPSsHW-hvaPiYEqcRZg_9r957cxk';
 
-const db = createClient(SUPABASE_URL,SUPABASE_KEY);
+// Keep the authentication session in the device's persistent browser storage.
+// Closing the app or browser must not sign the user out.
+const db = createClient(SUPABASE_URL,SUPABASE_KEY,{
+  auth:{
+    persistSession:true,
+    autoRefreshToken:true,
+    detectSessionInUrl:true,
+    storage:window.localStorage
+  }
+});
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.20';
+const APP_VERSION = '1.0.24';
 
 async function refreshVersionPanel(){
   const installed = $('installedAppVersion');
