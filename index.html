@@ -48,6 +48,10 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .recent-chat-main{flex:1;min-width:0}
 .recent-chat-main strong,.recent-chat-main small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recent-chat-meta{display:flex;flex-direction:column;align-items:flex-end;gap:7px;flex-shrink:0}
+.recent-chat-row{position:relative}
+.recent-chat-delete{width:36px!important;height:36px;min-width:36px;min-height:36px;flex:0 0 36px;display:flex;align-items:center;justify-content:center;margin:0 4px 0 0;padding:0;border:1px solid #d87979;border-radius:50%;background:#963e3e;color:#fff}
+.recent-chat-delete.hidden{display:none!important}
+.recent-chat-delete svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .recent-chat-time{color:#b9c5cf;font-size:10px;white-space:nowrap}
 .unread-badge{min-width:21px;height:21px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:12px;background:#d6ad50;color:#17212b;font-size:11px;font-weight:bold}
 .unread-badge.hidden{display:none!important}
@@ -1985,6 +1989,42 @@ function isErtebatWelcomeMessage(message){
     String(message.content || '').startsWith(ERTEBAT_WELCOME_PREFIX);
 }
 
+async function deleteContactAndConversation(peer){
+  if(!currentUser || !peer?.id || peer.id === currentUser.id) return;
+  const ownerId = currentUser.id;
+  const peerId = peer.id;
+  if(!confirm('این مخاطب از فهرست شما حذف شود و تمام پیام‌ها و سابقه گفت‌وگوی او نیز برای شما پاک شود؟ این کار قابل بازگشت نیست.')) return;
+  status('در حال حذف مخاطب و سابقه گفت‌وگو...');
+  try{
+    const {data:messages,error:messageError} = await db.from('Messages')
+      .select('id')
+      .or(`and(sender_id.eq.${ownerId},receiver_id.eq.${peerId}),and(sender_id.eq.${peerId},receiver_id.eq.${ownerId})`);
+    if(messageError) throw messageError;
+    const ids = (messages || []).map(row=>row.id);
+    for(let start=0;start<ids.length;start+=500){
+      const rows = ids.slice(start,start+500).map(message_id=>({
+        message_id,user_id:ownerId
+      }));
+      if(!rows.length) continue;
+      const {error} = await db.from('message_deletions').upsert(rows,{
+        onConflict:'message_id,user_id',ignoreDuplicates:true
+      });
+      if(error) throw error;
+    }
+    const {error:contactError} = await db.from('contacts').delete()
+      .eq('owner_id',ownerId)
+      .eq('contact_user_id',peerId);
+    if(contactError) throw contactError;
+    if(activePeer?.id === peerId){
+      $('back').click();
+    }
+    status('مخاطب و تمام سابقه گفت‌وگوی او از حساب شما حذف شد.');
+    await Promise.all([loadFavoriteContacts(),loadRecentChats()]);
+  }catch(error){
+    status('حذف کامل انجام نشد: '+(error.message || error));
+  }
+}
+
 async function loadRecentChats(){
   if(!currentUser) return;
 
@@ -2108,7 +2148,47 @@ async function loadRecentChats(){
       }
 
       item.append(img,info,meta);
-      item.addEventListener('click',()=>openChat(peer));
+      let recentLongPressTimer = null;
+      let recentLongPressTriggered = false;
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'recent-chat-delete hidden';
+      deleteButton.title = 'حذف کامل مخاطب و گفت‌وگو';
+      deleteButton.setAttribute('aria-label','حذف کامل مخاطب و گفت‌وگو');
+      deleteButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>';
+      item.append(deleteButton);
+      const revealRecentDelete = ()=>{
+        recentLongPressTriggered = true;
+        $('recentChats').querySelectorAll('.recent-chat-delete').forEach(el=>el.classList.add('hidden'));
+        deleteButton.classList.remove('hidden');
+      };
+      item.addEventListener('pointerdown',event=>{
+        if(event.target.closest('.recent-chat-delete')) return;
+        recentLongPressTriggered = false;
+        clearTimeout(recentLongPressTimer);
+        recentLongPressTimer = setTimeout(revealRecentDelete,550);
+      });
+      ['pointerup','pointerleave','pointercancel'].forEach(type=>
+        item.addEventListener(type,()=>clearTimeout(recentLongPressTimer)));
+      item.addEventListener('contextmenu',event=>{
+        event.preventDefault();
+        revealRecentDelete();
+      });
+      deleteButton.addEventListener('click',async event=>{
+        event.preventDefault();
+        event.stopPropagation();
+        deleteButton.classList.add('hidden');
+        await deleteContactAndConversation(peer);
+      });
+      item.addEventListener('click',event=>{
+        if(recentLongPressTriggered || event.target.closest('.recent-chat-delete')){
+          event.preventDefault();
+          event.stopPropagation();
+          recentLongPressTriggered = false;
+          return;
+        }
+        openChat(peer);
+      });
       $('recentChats').append(item);
     });
 
