@@ -799,7 +799,7 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.3';
+const APP_VERSION = '1.0.4';
 
 function compareAppVersions(first,second){
   const a = String(first).split('.').map(value=>Number.parseInt(value,10) || 0);
@@ -4108,46 +4108,76 @@ $('logout').onclick = async()=>{
 };
 
 
-// Cross-platform app installation helper
+// Direct PWA installation: show the action only when the browser
+// provides its native install prompt, and remember successful installs.
 let deferredInstallPrompt = null;
 const installBar = document.getElementById('installAppBar');
 const installButton = document.getElementById('installAppButton');
+const installedFlagKey = 'ertebatPwaInstalled';
 function isAppInstalled(){
-  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  return window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: fullscreen)').matches ||
+    window.navigator.standalone === true ||
+    localStorage.getItem(installedFlagKey) === 'yes';
 }
-function showInstallBar(){
-  if(installBar && !isAppInstalled()) installBar.classList.remove('hidden');
+function hideInstallBar(){
+  if(installBar) installBar.classList.add('hidden');
 }
-if(installBar && isAppInstalled()) installBar.classList.add('hidden');
+function refreshInstallBar(){
+  if(!installBar) return;
+  if(isAppInstalled() || !deferredInstallPrompt) hideInstallBar();
+  else installBar.classList.remove('hidden');
+}
+if(window.matchMedia('(display-mode: standalone)').matches ||
+   window.matchMedia('(display-mode: fullscreen)').matches ||
+   window.navigator.standalone === true){
+  try{ localStorage.setItem(installedFlagKey,'yes'); }catch(_){}
+}
+refreshInstallBar();
 window.addEventListener('beforeinstallprompt', event=>{
   event.preventDefault();
+  if(isAppInstalled()) return;
   deferredInstallPrompt = event;
-  showInstallBar();
+  refreshInstallBar();
 });
 window.addEventListener('appinstalled', ()=>{
   deferredInstallPrompt = null;
-  if(installBar) installBar.classList.add('hidden');
+  try{ localStorage.setItem(installedFlagKey,'yes'); }catch(_){}
+  hideInstallBar();
   const statusEl=document.getElementById('status');
   if(statusEl) statusEl.textContent='پیام‌رسان ارتباط با موفقیت نصب شد.';
 });
 if(installButton){
   installButton.addEventListener('click', async()=>{
-    if(deferredInstallPrompt){
-      deferredInstallPrompt.prompt();
-      const choice=await deferredInstallPrompt.userChoice;
-      deferredInstallPrompt=null;
-      if(choice && choice.outcome==='accepted' && installBar) installBar.classList.add('hidden');
+    if(isAppInstalled()){
+      hideInstallBar();
       return;
     }
-    const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
-    const isSafari=/safari/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent);
-    const message=isIOS
-      ? 'برای نصب ارتباط در آیفون:\\n۱) صفحه را در مرورگر Safari باز کنید.\\n۲) دکمه اشتراک‌گذاری (مربع با فلش رو به بالا) را بزنید.\\n۳) گزینه Add to Home Screen یا «افزودن به صفحه اصلی» را انتخاب کنید.\\n۴) گزینه Add را بزنید.'
-      : 'برای نصب ارتباط:\\n۱) منوی سه‌نقطه مرورگر را باز کنید.\\n۲) گزینه Install app یا «نصب برنامه» را بزنید. اگر این گزینه نبود، «افزودن به صفحه اصلی» را انتخاب کنید.';
-    alert(message);
+    if(!deferredInstallPrompt){
+      hideInstallBar();
+      return;
+    }
+    const promptEvent=deferredInstallPrompt;
+    deferredInstallPrompt=null;
+    try{
+      await promptEvent.prompt();
+      const choice=await promptEvent.userChoice;
+      if(choice && choice.outcome==='accepted'){
+        try{ localStorage.setItem(installedFlagKey,'yes'); }catch(_){}
+        hideInstallBar();
+      }else{
+        refreshInstallBar();
+      }
+    }catch(error){
+      console.warn('Native app installation prompt failed:',error);
+      refreshInstallBar();
+    }
   });
 }
-if(!isAppInstalled()) setTimeout(showInstallBar,1200);
+window.addEventListener('pageshow',refreshInstallBar);
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible') refreshInstallBar();
+});
 
 if('serviceWorker' in navigator){
   registerNotificationWorker().catch(error=>{
