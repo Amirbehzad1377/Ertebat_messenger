@@ -846,7 +846,7 @@ async function checkForAppUpdate(){
 let currentUser = null;
 let myProfile = null;
 let activePeer = null;
-let messageHistoryLimit = 500;
+let messageHistoryLimit = 60;
 let loadingOlderMessages = false;
 let activeGroup = null;
 let groupMemberSelection = new Set();
@@ -1686,7 +1686,7 @@ async function loadGroupMessages(){
       .select('id,group_id,sender_id,content,created_at,edited_at')
       .eq('group_id',groupId)
       .order('created_at',{ascending:false})
-      .limit(500),
+      .limit(60),
     db.from('group_message_deletions')
       .select('group_message_id,user_id,scope')
       .eq('group_id',groupId)
@@ -1835,7 +1835,7 @@ async function loadRecentChats(){
         `sender_id.eq.${userId},receiver_id.eq.${userId}`
       )
       .order('created_at',{ascending:false})
-      .limit(500);
+      .limit(100);
 
     if(error) throw error;
     if(!currentUser || currentUser.id !== userId) return;
@@ -1961,7 +1961,7 @@ function openChat(peer){
   cancelEdit();
   activeGroup = null;
   activePeer = peer;
-  messageHistoryLimit = 500;
+  messageHistoryLimit = 60;
   $('loadOlderMessages').classList.add('hidden');
   $('attachButton').disabled = false;
   $('recordAudioButton').disabled = false;
@@ -3997,7 +3997,7 @@ $('photo').onchange = ()=>{
 };
 $('send').onclick = sendMessage;
 $('loadOlderMessages').onclick = ()=>{
-  messageHistoryLimit += 500;
+  messageHistoryLimit += 60;
   loadingOlderMessages = true;
   $('loadOlderMessages').disabled = true;
   $('loadOlderMessages').textContent = 'در حال بارگذاری...';
