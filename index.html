@@ -59,7 +59,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .pinned-message-info small{color:#e6edf2;font-size:12px;margin-top:4px}
 .pinned-message-banner button{width:auto;margin:0;padding:7px 9px;background:#405263;color:white;font-size:11px}
 .useritem .user-info{flex:1;min-width:0}
-.contact-action{width:auto;min-width:42px;padding:8px 10px;margin:0;font-size:12px;white-space:nowrap}
+.contact-action{width:auto!important;min-width:42px;max-width:none;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:8px 11px;margin:0;font-size:12px;line-height:1.35;white-space:nowrap;visibility:visible;opacity:1}
 .useritem strong{display:block;color:white}
 .useritem small{display:block;color:#b9c5cf;margin-top:5px}
 #messages{height:310px;overflow:auto;background:#101820;border-radius:12px;padding:10px}
@@ -1466,6 +1466,7 @@ function makeContactRow(p,isFavorite){
   img.loading = 'lazy';
   img.decoding = 'async';
   img.src = p.avatar_url || defaultAvatar;
+  img.alt = '';
   const info = document.createElement('div');
   info.className = 'user-info';
   const name = document.createElement('strong');
@@ -1476,11 +1477,21 @@ function makeContactRow(p,isFavorite){
   const action = document.createElement('button');
   action.type = 'button';
   action.className = 'contact-action ' + (isFavorite ? 'danger' : 'secondary');
-  action.textContent = isFavorite ? 'حذف از مخاطبین' : '＋ افزودن به مخاطبین';
+  action.dataset.contactAction = p.id;
+  action.textContent = isFavorite ? 'حذف از مخاطبین' : '＋ افزودن';
   action.title = isFavorite ? 'حذف از مخاطبین' : 'افزودن این کاربر به مخاطبین';
+  action.setAttribute('aria-label',action.title);
   action.addEventListener('click',async event=>{
+    event.preventDefault();
     event.stopPropagation();
-    await toggleFavoriteContact(p,isFavorite);
+    if(action.disabled) return;
+    action.disabled = true;
+    const wasFavorite = favoriteContacts.some(contact=>contact.id === p.id);
+    try{
+      await toggleFavoriteContact(p,wasFavorite);
+    }finally{
+      action.disabled = false;
+    }
   });
   item.append(img,info,action);
   item.addEventListener('click',()=>openChat(p));
@@ -1521,20 +1532,24 @@ function renderFavoriteContacts(){
 }
 
 async function toggleFavoriteContact(profile,isFavorite){
-  if(!currentUser) return;
+  if(!currentUser || !profile?.id || profile.id === currentUser.id) return;
+  const ownerId = currentUser.id;
   if(isFavorite){
     const {error} = await db.from('contacts').delete()
-      .eq('owner_id',currentUser.id)
+      .eq('owner_id',ownerId)
       .eq('contact_user_id',profile.id);
     if(error){ status('حذف مخاطب ناموفق بود: '+error.message); return; }
-    status('از مخاطبین موردعلاقه حذف شد.');
+    status('از مخاطبین حذف شد.');
   }else{
-    const {error} = await db.from('contacts').upsert({
-      owner_id:currentUser.id,
+    const {error} = await db.from('contacts').insert({
+      owner_id:ownerId,
       contact_user_id:profile.id
-    },{onConflict:'owner_id,contact_user_id',ignoreDuplicates:true});
-    if(error){ status('افزودن مخاطب ناموفق بود: '+error.message); return; }
-    status('به مخاطبین موردعلاقه اضافه شد.');
+    });
+    if(error && error.code !== '23505'){
+      status('افزودن مخاطب ناموفق بود: '+error.message);
+      return;
+    }
+    status(error ? 'این کاربر از قبل در مخاطبین شماست.' : 'کاربر به مخاطبین شما اضافه شد.');
   }
   await loadFavoriteContacts();
 }
