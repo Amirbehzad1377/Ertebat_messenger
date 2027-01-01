@@ -868,6 +868,7 @@ let userSearchHasMore = false;
 let groupSearchRequest = 0;
 let forwardSearchRequest = 0;
 let channel = null;
+const activePrivateMessageIds = new Set();
 let typingChannel = null;
 let typingHideTimer = null;
 let presenceTimer = null;
@@ -2619,6 +2620,8 @@ async function loadMessages(){
   const visibleMessages = (data || []).filter(
     item=>!deletedIds.has(String(item.id))
   );
+  activePrivateMessageIds.clear();
+  visibleMessages.forEach(item=>activePrivateMessageIds.add(String(item.id)));
   await warmPrivateMediaUrls(visibleMessages);
   if(!currentUser || activePeer?.id !== peerId) return;
   const messageById = new Map(visibleMessages.map(item=>[String(item.id),item]));
@@ -2889,16 +2892,16 @@ function listenMessages(){
       {event:'*',schema:'public',table:'message_receipts'},
       (payload)=>{
         const row = payload.new || payload.old;
-        if(activePeer && row &&
-           (row.user_id === currentUser.id || row.user_id === activePeer.id)){
-          schedulePrivateRefresh();
+        if(activePeer && row && activePrivateMessageIds.has(String(row.message_id))){
+          loadMessages();
         }
       }
     )
     .on('postgres_changes',
       {event:'*',schema:'public',table:'message_reactions'},
-      ()=>{
-        if(activePeer) loadMessages();
+      (payload)=>{
+        const row = payload.new || payload.old;
+        if(activePeer && row && activePrivateMessageIds.has(String(row.message_id))) loadMessages();
       }
     )
     .on('postgres_changes',
@@ -4068,6 +4071,7 @@ $('back').onclick = ()=>{
   stopTypingListener();
   activePeer = null;
   activeGroup = null;
+  activePrivateMessageIds.clear();
   $('attachButton').disabled = false;
   $('recordAudioButton').disabled = false;
   $('message').placeholder = 'پیام خود را بنویسید...';
