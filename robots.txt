@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://amirbehzad1377.github.io/Ertebat_messenger/sitemap.xml
