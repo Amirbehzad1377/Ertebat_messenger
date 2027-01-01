@@ -800,7 +800,7 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.6';
+const APP_VERSION = '1.0.7';
 
 function compareAppVersions(first,second){
   const a = String(first).split('.').map(value=>Number.parseInt(value,10) || 0);
@@ -3178,10 +3178,10 @@ async function prepareCallMedia(type){
     }
   };
   try{
-    const audioStream = await requestMedia({audio:true,video:false},'میکروفون');
+    const audioStream = await requestMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false},'میکروفون');
     audioStream.getAudioTracks().forEach(track=>stream.addTrack(track));
     if(type === 'video'){
-      const videoStream = await requestMedia({audio:false,video:{width:{ideal:640},height:{ideal:480}}},'دوربین');
+      const videoStream = await requestMedia({audio:false,video:{width:{ideal:640,max:640},height:{ideal:480,max:480},frameRate:{ideal:20,max:24}}},'دوربین');
       videoStream.getVideoTracks().forEach(track=>stream.addTrack(track));
       videoStream.getAudioTracks().forEach(track=>track.stop());
       if(!stream.getVideoTracks().length) throw new Error('دوربین جریان تصویری برنگرداند.');
@@ -3211,6 +3211,41 @@ async function prepareCallMedia(type){
     throw error;
   }
 }
+function startCallQualityMonitor(call,pc){
+  if(call.qualityMonitor) return;
+  call.qualityMonitor = setInterval(async()=>{
+    if(activeCall !== call || call.ending || pc.connectionState === 'closed'){
+      clearInterval(call.qualityMonitor); call.qualityMonitor=null; return;
+    }
+    try{
+      const stats = await pc.getStats();
+      let videoLoss = null, rtt = null, jitter = null;
+      stats.forEach(report=>{
+        if(report.type === 'remote-inbound-rtp' && report.kind === 'video'){
+          if(Number.isFinite(report.fractionLost)) videoLoss = report.fractionLost;
+          if(Number.isFinite(report.roundTripTime)) rtt = report.roundTripTime;
+        }
+        if(report.type === 'inbound-rtp' && report.kind === 'audio' && Number.isFinite(report.jitter)) jitter = report.jitter;
+      });
+      const videoSender = pc.getSenders().find(sender=>sender.track?.kind === 'video');
+      if(videoSender && videoLoss !== null){
+        const parameters = videoSender.getParameters();
+        if(parameters.encodings?.length){
+          const targetBitrate = videoLoss > 0.12 ? 280000 : videoLoss > 0.05 ? 420000 : 650000;
+          const targetScale = videoLoss > 0.12 ? 2 : videoLoss > 0.05 ? 1.5 : 1;
+          const encoding = parameters.encodings[0];
+          const changed = encoding.maxBitrate !== targetBitrate || encoding.scaleResolutionDownBy !== targetScale;
+          if(changed){
+            encoding.maxBitrate = targetBitrate;
+            encoding.scaleResolutionDownBy = targetScale;
+            await videoSender.setParameters(parameters);
+          }
+        }
+      }
+      console.info('Ertebat call quality:',{videoLoss,rtt,jitter,ice:pc.iceConnectionState,connection:pc.connectionState});
+    }catch(error){ console.warn('Call quality stats unavailable:',error); }
+  },5000);
+}
 async function createCallPeerConnection(){
   const call = activeCall;
   if(!call) throw new Error('تماس فعال نیست.');
@@ -3232,7 +3267,21 @@ async function createCallPeerConnection(){
     iceTransportPolicy:'all'
   });
   call.pc = pc;
-  call.localStream.getTracks().forEach(track=>pc.addTrack(track,call.localStream));
+  call.localStream.getTracks().forEach(track=>{
+    const sender = pc.addTrack(track,call.localStream);
+    try{
+      const parameters = sender.getParameters();
+      if(!parameters.encodings || !parameters.encodings.length) parameters.encodings = [{}];
+      if(track.kind === 'video'){
+        parameters.encodings[0].maxBitrate = 650000;
+        parameters.encodings[0].maxFramerate = 20;
+        parameters.degradationPreference = 'maintain-framerate';
+      }else if(track.kind === 'audio'){
+        parameters.encodings[0].maxBitrate = 48000;
+      }
+      sender.setParameters(parameters).catch(error=>console.warn('تنظیم کیفیت فرستنده ناموفق بود:',error));
+    }catch(error){ console.warn('تنظیم پارامتر رسانه ناموفق بود:',error); }
+  });
   pc.ontrack = async event=>{
     const remoteVideo = $('remoteCallVideo');
     const remoteAudio = $('remoteCallAudio');
@@ -3278,8 +3327,9 @@ async function createCallPeerConnection(){
   };
   pc.onicecandidateerror = event=>{
     const code = event.errorCode ? ' کد '+event.errorCode : '';
-    console.warn('ICE candidate error:',event.errorCode,event.errorText,event.url);
-    setCallStatus('خطای مسیر شبکه'+code+'؛ در حال بررسی مسیر جایگزین...');
+    console.warn('ICE candidate error:',{code:event.errorCode,text:event.errorText,url:event.url,address:event.address,port:event.port});
+    const failedServer = event.url ? ' ('+event.url+')' : '';
+    setCallStatus('خطای مسیر شبکه'+code+failedServer+'؛ در حال بررسی مسیر جایگزین...');
   };
   pc.onicegatheringstatechange = ()=>{
     if(pc.iceGatheringState === 'complete' && pc.iceConnectionState !== 'connected' && pc.iceConnectionState !== 'completed'){
@@ -3299,7 +3349,7 @@ async function createCallPeerConnection(){
       closed:'اتصال تماس بسته شد.'
     };
     if(states[pc.iceConnectionState]) setCallStatus(states[pc.iceConnectionState]);
-    if(pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') startCallDurationTimer(call);
+    if(pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed'){ startCallDurationTimer(call); startCallQualityMonitor(call,pc); }
     if(pc.iceConnectionState === 'failed' && activeCall === call && !call.ending){
       if(call.role === 'caller') restartCallIce(call);
       else if(!call.iceRestartRequested){
@@ -3517,6 +3567,7 @@ async function finishCall(notifyPeer=true){
     await db.from('call_invitations').delete().eq('id',call.invitationId);
   }
   if(call?.disconnectTimer) clearTimeout(call.disconnectTimer);
+  if(call?.qualityMonitor){ clearInterval(call.qualityMonitor); call.qualityMonitor=null; }
   if(call?.localStream) call.localStream.getTracks().forEach(track=>track.stop());
   if(call?.pc) call.pc.close();
   if(signalChannel){
