@@ -141,6 +141,7 @@ button{background:#d6ad50;color:#17212b;border:0;font-weight:bold;cursor:pointer
 .call-controls{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px}
 .call-controls button{width:48px;height:48px;min-width:48px;min-height:48px;margin:0;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#d6ad50;color:#17212b;transition:background .18s ease,color .18s ease,opacity .18s ease}
 .call-controls button svg{width:24px;height:24px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.call-diagnostics{margin-top:10px;text-align:right;background:#0d1a25;border:1px solid #31536a;border-radius:10px;padding:8px;color:#c9e8f7;font-size:11px}.call-diagnostics summary{color:#f0d28e;font-weight:bold;cursor:pointer}.call-diagnostics pre{white-space:pre-wrap;overflow-wrap:anywhere;direction:rtl;line-height:1.8;margin:8px 0 0;font:11px Tahoma,Arial}
 .call-controls button.muted-control{background:#263747;color:#91a9ba}
 .call-controls .accept-call{background:#d6ad50;color:#17212b}
 .call-controls .reject-call,.call-controls .hangup-call{background:#963e3e;color:#fff}
@@ -780,6 +781,10 @@ main{max-width:650px;margin:0 auto;padding:10px 12px 96px}
       </button>
       <button id="hangupCallButton" class="hangup-call hidden" type="button" aria-label="پایان تماس" title="پایان تماس"><svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" focusable="false" fill="currentColor"><path d="M4.6 14.2c4.6-3.4 10.2-3.4 14.8 0l1.2 1c.5.4.6 1.1.3 1.7l-1.3 2.2c-.3.5-.9.7-1.5.5l-3.1-1.1c-.5-.2-.8-.7-.8-1.2v-1.1a16 16 0 0 0-4.4 0v1.1c0 .5-.3 1-.8 1.2l-3.1 1.1c-.6.2-1.2 0-1.5-.5l-1.3-2.2c-.3-.6-.2-1.3.3-1.7z"/></svg></button>
     </div>
+    <details id="callDiagnostics" class="call-diagnostics">
+      <summary>گزارش فنی صدا و تصویر</summary>
+      <pre id="callDiagnosticsText">در انتظار آمار اتصال...</pre>
+    </details>
   </div>
 </div>
 </section>
@@ -800,7 +805,7 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.7';
+const APP_VERSION = '1.0.8';
 
 function compareAppVersions(first,second){
   const a = String(first).split('.').map(value=>Number.parseInt(value,10) || 0);
@@ -3213,6 +3218,7 @@ async function prepareCallMedia(type){
 }
 function startCallQualityMonitor(call,pc){
   if(call.qualityMonitor) return;
+  const formatRate = value => Number.isFinite(value) ? (value/1000).toFixed(1)+' kbps' : '—';
   call.qualityMonitor = setInterval(async()=>{
     if(activeCall !== call || call.ending || pc.connectionState === 'closed'){
       clearInterval(call.qualityMonitor); call.qualityMonitor=null; return;
@@ -3220,13 +3226,31 @@ function startCallQualityMonitor(call,pc){
     try{
       const stats = await pc.getStats();
       let videoLoss = null, rtt = null, jitter = null;
-      stats.forEach(report=>{
+      let inAudio=null,outAudio=null,inVideo=null,outVideo=null,selectedPair=null;
+      const reports=[];
+      stats.forEach(report=>reports.push(report));
+      for(const report of reports){
         if(report.type === 'remote-inbound-rtp' && report.kind === 'video'){
           if(Number.isFinite(report.fractionLost)) videoLoss = report.fractionLost;
           if(Number.isFinite(report.roundTripTime)) rtt = report.roundTripTime;
         }
-        if(report.type === 'inbound-rtp' && report.kind === 'audio' && Number.isFinite(report.jitter)) jitter = report.jitter;
-      });
+        if(report.type === 'inbound-rtp'){
+          const item={bytes:report.bytesReceived||0,packets:report.packetsReceived||0,lost:report.packetsLost||0,jitter:report.jitter,frames:report.framesDecoded};
+          if(report.kind==='audio'){inAudio=item;if(Number.isFinite(report.jitter)) jitter=report.jitter;}
+          if(report.kind==='video') inVideo=item;
+        }
+        if(report.type === 'outbound-rtp'){
+          const item={bytes:report.bytesSent||0,packets:report.packetsSent||0,frames:report.framesEncoded};
+          if(report.kind==='audio') outAudio=item;
+          if(report.kind==='video') outVideo=item;
+        }
+        if(report.type==='transport' && report.selectedCandidatePairId){
+          selectedPair=reports.find(x=>x.id===report.selectedCandidatePairId)||null;
+        }
+      }
+      if(!selectedPair) selectedPair=reports.find(x=>x.type==='candidate-pair' && x.state==='succeeded' && (x.selected || x.nominated))||null;
+      const local=selectedPair&&reports.find(x=>x.id===selectedPair.localCandidateId);
+      const remote=selectedPair&&reports.find(x=>x.id===selectedPair.remoteCandidateId);
       const videoSender = pc.getSenders().find(sender=>sender.track?.kind === 'video');
       if(videoSender && videoLoss !== null){
         const parameters = videoSender.getParameters();
@@ -3235,16 +3259,24 @@ function startCallQualityMonitor(call,pc){
           const targetScale = videoLoss > 0.12 ? 2 : videoLoss > 0.05 ? 1.5 : 1;
           const encoding = parameters.encodings[0];
           const changed = encoding.maxBitrate !== targetBitrate || encoding.scaleResolutionDownBy !== targetScale;
-          if(changed){
-            encoding.maxBitrate = targetBitrate;
-            encoding.scaleResolutionDownBy = targetScale;
-            await videoSender.setParameters(parameters);
-          }
+          if(changed){encoding.maxBitrate=targetBitrate;encoding.scaleResolutionDownBy=targetScale;await videoSender.setParameters(parameters);}
         }
       }
-      console.info('Ertebat call quality:',{videoLoss,rtt,jitter,ice:pc.iceConnectionState,connection:pc.connectionState});
-    }catch(error){ console.warn('Call quality stats unavailable:',error); }
-  },5000);
+      const trackState=track=>track?((track.enabled?'روشن':'خاموش')+'/'+track.readyState):'ندارد';
+      const lines=[
+        'شبکه: ICE '+pc.iceConnectionState+' | اتصال '+pc.connectionState,
+        'مسیر: '+(selectedPair?(local?.candidateType||'?')+' → '+(remote?.candidateType||'?')+' / '+(local?.protocol||'?'):'هنوز انتخاب نشده'),
+        'RTT: '+(Number.isFinite(rtt)?(rtt*1000).toFixed(0)+' ms':'—')+' | Jitter صدا: '+(Number.isFinite(jitter)?(jitter*1000).toFixed(1)+' ms':'—')+' | افت تصویر: '+(videoLoss!==null?(videoLoss*100).toFixed(1)+'%':'—'),
+        'صدای ارسالی: '+(outAudio?formatRate(outAudio.bytes*8/Math.max(1,call.statsElapsed||5)):'—')+' | بسته: '+(outAudio?.packets??0),
+        'صدای دریافتی: '+(inAudio?formatRate(inAudio.bytes*8/Math.max(1,call.statsElapsed||5)):'—')+' | بسته: '+(inAudio?.packets??0)+' | گم‌شده: '+(inAudio?.lost??0),
+        'تصویر ارسالی: '+(outVideo?(outVideo.frames??0)+' فریم':'—')+' | تصویر دریافتی: '+(inVideo?(inVideo.frames??0)+' فریم':'—'),
+        'میکروفون محلی: '+trackState(call.localStream?.getAudioTracks()[0])+' | دوربین محلی: '+trackState(call.localStream?.getVideoTracks()[0]),
+        'صدای مخاطب: '+trackState(call.remoteStream?.getAudioTracks()[0])+' | تصویر مخاطب: '+trackState(call.remoteStream?.getVideoTracks()[0])
+      ];
+      $('callDiagnosticsText').textContent=lines.join('\n');
+      console.info('Ertebat call quality:',{videoLoss,rtt,jitter,ice:pc.iceConnectionState,connection:pc.connectionState,selectedPair, inAudio,outAudio,inVideo,outVideo});
+    }catch(error){console.warn('Call quality stats unavailable:',error);$('callDiagnosticsText').textContent='خواندن آمار تماس ناموفق بود: '+error.message;}
+  },3000);
 }
 async function createCallPeerConnection(){
   const call = activeCall;
@@ -3267,6 +3299,7 @@ async function createCallPeerConnection(){
     iceTransportPolicy:'all'
   });
   call.pc = pc;
+  startCallQualityMonitor(call,pc);
   call.localStream.getTracks().forEach(track=>{
     const sender = pc.addTrack(track,call.localStream);
     try{
