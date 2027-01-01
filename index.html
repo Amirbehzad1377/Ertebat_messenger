@@ -812,7 +812,7 @@ const SUPABASE_KEY =
 const db = createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 
-const APP_VERSION = '1.0.13';
+const APP_VERSION = '1.0.14';
 
 async function refreshVersionPanel(){
   const installed = $('installedAppVersion');
@@ -3378,16 +3378,22 @@ async function createCallPeerConnection(){
   pc.ontrack = async event=>{
     const remoteVideo = $('remoteCallVideo');
     const remoteAudio = $('remoteCallAudio');
-    let stream = event.streams && event.streams[0];
-    if(stream){ call.remoteStream = stream; }
-    else{
-      call.remoteStream = call.remoteStream || new MediaStream();
-      if(!call.remoteStream.getTracks().some(track=>track.id === event.track.id)) call.remoteStream.addTrack(event.track);
-      stream = call.remoteStream;
+
+    // Keep one stable remote stream: Android may deliver audio/video separately
+    // and may omit event.streams, so never replace tracks received earlier.
+    call.remoteStream = call.remoteStream || new MediaStream();
+    const incomingTracks = event.streams?.[0]?.getTracks?.() || [event.track];
+    for(const track of incomingTracks){
+      if(track && !call.remoteStream.getTracks().some(existing=>existing.id === track.id)){
+        call.remoteStream.addTrack(track);
+      }
     }
+    if(event.track && !call.remoteStream.getTracks().some(existing=>existing.id === event.track.id)){
+      call.remoteStream.addTrack(event.track);
+    }
+
     if(event.track.kind === 'audio'){
-      // Keep audio independent from the video element: Android WebViews can render video
-      // while silently failing to output the audio track from a combined video element.
+      // Keep audio output separate for Android compatibility.
       const audioStream = new MediaStream([event.track]);
       remoteAudio.srcObject = audioStream;
       remoteAudio.autoplay = true;
@@ -3395,6 +3401,7 @@ async function createCallPeerConnection(){
       remoteAudio.volume = callSpeakerLow ? 0.35 : 1;
       remoteAudio.playsInline = true;
       const playRemoteAudio = async()=>{
+        if(activeCall !== call || call.ending || event.track.readyState !== 'live') return;
         try{ await remoteAudio.play(); setCallStatus('صدای مخاطب دریافت شد؛ تماس در حال برقراری است...'); }
         catch(error){
           console.warn('پخش صدای مستقل مخاطب ناموفق بود:',error);
@@ -3402,14 +3409,20 @@ async function createCallPeerConnection(){
         }
       };
       event.track.onunmute = playRemoteAudio;
-      if(event.track.readyState === 'live') await playRemoteAudio();
+      if(event.track.readyState === 'live' && !event.track.muted) await playRemoteAudio();
     }else if(event.track.kind === 'video'){
-      remoteVideo.srcObject = stream;
+      remoteVideo.srcObject = call.remoteStream;
       remoteVideo.autoplay = true;
       remoteVideo.muted = true;
       remoteVideo.playsInline = true;
-      try{ await remoteVideo.play(); }
-      catch(error){ console.warn('پخش تصویر مخاطب ناموفق بود:',error); }
+      const playRemoteVideo = async()=>{
+        if(activeCall !== call || call.ending || event.track.readyState !== 'live') return;
+        try{ await remoteVideo.play(); }
+        catch(error){ console.warn('پخش تصویر مخاطب ناموفق بود:',error); }
+      };
+      event.track.onunmute = playRemoteVideo;
+      remoteVideo.onloadedmetadata = playRemoteVideo;
+      if(event.track.readyState === 'live' && !event.track.muted) await playRemoteVideo();
     }
     updateCallSpeakerButton();
   };
